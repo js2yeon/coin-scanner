@@ -31,6 +31,18 @@
 
   var SL_MULT = 2.0;
   var SURGE_RANGE_MAX = 3.0;
+
+  /* 전략 4 '이평 숏' = 상승 꺾임 리테스트 숏 (2026-12-04 백테스트 확정, app.py 와 동일) */
+  var RS_UP_LOOK = 96;
+  var RS_BREAK_LOOK = 48;
+  var RS_RETEST_MA = 60;
+  var RS_TOUCH_TOL = 0.7;
+  var RS_OVER_MAX = 0.35;
+  var RS_BREAK_DROP_MIN = 1.0;
+  var RS_MAX_TOUCH = 2;
+  var RS_RANGE_MAX = 3.0;
+  var RS_SL_BUF = 0.10;
+  var RS_HOLD_BARS = 96;
   var LEV_LOSS_CAP = 10.0;
   var LEV_TABLE = [[0.8, 10], [1.2, 7], [1.6, 6], [2.0, 5], [2.5, 4], [3.3, 3], [5.0, 2], [null, 1]];
 
@@ -382,7 +394,145 @@
     };
   }
 
+  function retestShortPlan(entry, retestHigh, ma60) {
+    var ref = Math.max(retestHigh, ma60);
+    var slRef = ref * (1.0 + RS_SL_BUF / 100.0);
+    var baseRiskPct = Math.abs(slRef - entry) / entry * 100.0;
+    var clamped = false;
+    if (baseRiskPct < PLAN_TIGHT || baseRiskPct > PLAN_WIDE) {
+      baseRiskPct = baseRiskPct < PLAN_TIGHT ? PLAN_CLAMP[0] : PLAN_CLAMP[1];
+      clamped = true;
+    }
+    var riskPct = baseRiskPct * SL_MULT;
+    var sl = entry * (1.0 + riskPct / 100.0);
+    var risk = Math.abs(sl - entry);
+    var tp1 = entry - RR_TARGETS[0] * risk;
+    var tp2 = entry - RR_TARGETS[1] * risk;
+    var lev = leverageFor(riskPct);
+    return {
+      position: "SHORT", position_kr: "매도",
+      entry: rnd(entry), sl: rnd(sl), tp1: rnd(tp1), tp2: rnd(tp2),
+      risk_pct: rnd(riskPct, 4), sl_base_pct: rnd(baseRiskPct, 4), sl_mult: SL_MULT,
+      tp1_pct: rnd((tp1 / entry - 1.0) * 100.0, 4), tp2_pct: rnd((tp2 / entry - 1.0) * 100.0, 4),
+      lev: lev, loss_pct: rnd(riskPct * lev, 3), rr1: RR_TARGETS[0], rr2: RR_TARGETS[1],
+      sl_basis: "리테스트 고가·MA" + RS_RETEST_MA, sl_clamped: !!clamped,
+      hold_bars: RS_HOLD_BARS, hold_hours: RS_HOLD_BARS * 5 / 60.0
+    };
+  }
+
+  function analyzeRetestShort(candles, seriesN, interval, nowTs) {
+    seriesN = seriesN || 0; interval = interval || "5m";
+    var n = candles.length;
+    if (n < MA_PERIODS[MA_PERIODS.length - 1] + 2) return null;
+    var s = seriesOf(candles);
+    var mas = {};
+    for (var mi = 0; mi < MA_PERIODS.length; mi++) {
+      var p = MA_PERIODS[mi], arr = sma(s.c, p);
+      if (arr[n - 1] === null) return null;
+      mas[p] = arr;
+    }
+    var i = n - 1, o = s.o[i], h = s.h[i], l = s.l[i], c = s.c[i];
+    var m = {};
+    for (var q = 0; q < MA_PERIODS.length; q++) {
+      var pp = MA_PERIODS[q];
+      m[pp] = mas[pp][i];
+      if (m[pp] === null || m[pp] <= 0) return null;
+    }
+
+    // 1) 장기 역배열
+    var big = !!(c < m[120] && m[120] < m[220] && m[220] < m[480]);
+
+    // 2) 최근 96봉 안 단기 상승 (종가 > MA20 > MA60)
+    var upOk = false;
+    for (var k1 = Math.max(0, i - RS_UP_LOOK); k1 <= i; k1++) {
+      var a20 = mas[20][k1], a60 = mas[60][k1];
+      if (a20 === null || a60 === null) continue;
+      if (s.c[k1] > a20 && a20 > a60) { upOk = true; break; }
+    }
+
+    // 3) 마지막 MA20 하향 이탈(꺾임)
+    var brk = -1;
+    for (var k2 = Math.max(1, i - RS_BREAK_LOOK); k2 <= i; k2++) {
+      var b20 = mas[20][k2], p20 = mas[20][k2 - 1];
+      if (b20 === null || p20 === null) continue;
+      if (s.c[k2] < b20 && s.c[k2 - 1] >= p20) brk = k2;
+    }
+    var fresh = !!(brk >= 0 && (i - brk) >= 1 && (i - brk) <= RS_BREAK_LOOK);
+    var hold = !!(m[20] < m[60]);
+    var below60 = !!(c < m[60]);
+
+    var dropOk = false;
+    if (brk >= 0) {
+      var w0 = Math.max(0, brk - RS_UP_LOOK), hiW = 0.0;
+      for (var k3 = w0; k3 <= brk; k3++) hiW = Math.max(hiW, s.h[k3]);
+      dropOk = !!(hiW > 0 && (hiW - s.c[brk]) / hiW * 100.0 >= RS_BREAK_DROP_MIN);
+    }
+
+    // 4) MA60 리테스트 터치 + 몇 번째인지
+    var line = m[RS_RETEST_MA];
+    var touch = null;
+    var dist = (h / line - 1.0) * 100.0;
+    if (dist >= -RS_TOUCH_TOL && dist <= RS_OVER_MAX && c < line) {
+      var cnt = 0;
+      if (brk >= 0) {
+        for (var k4 = brk; k4 <= i; k4++) {
+          var lk = mas[RS_RETEST_MA][k4];
+          if (lk === null || lk <= 0) continue;
+          if (s.h[k4] >= lk * (1.0 - RS_TOUCH_TOL / 100.0) && s.c[k4] < lk) cnt++;
+        }
+      }
+      touch = { period: RS_RETEST_MA, bars_ago: 0, dist: rnd(dist, 4), count: cnt };
+    }
+    var touchOk = !!(touch && touch.count >= 1 && touch.count <= RS_MAX_TOUCH);
+
+    // 5) 캐년 반전
+    var rng = Math.max(h - l, 1e-12);
+    var upperWick = (h - Math.max(o, c)) / rng;
+    var body = Math.abs(c - o) / rng;
+    var turn = (c < o) || (upperWick >= 0.45 && body <= 0.55);
+    var turnTxt = c < o ? "음봉 꺾임" : "긴 윗꼬리 꺾임";
+
+    var rngPct = barRangePct(s.h, s.l, s.c, i);
+    var rangeOk = !!(rngPct !== null && rngPct <= RS_RANGE_MAX);
+
+    var core = !!(big && upOk && fresh && hold && below60 && dropOk && touchOk && turn && rangeOk);
+
+    var nearGap = (c / line - 1.0) * 100.0;
+    var near = !!(big && upOk && fresh && hold && !core && Math.abs(nearGap) <= MA_NEAR_GAP);
+    var vol = volumeSurge(s.v, s.t, i, interval, nowTs);
+
+    var out = {
+      strategy: "ma_short", side: "short",
+      match: core, core: core,
+      cond: { T: big, M: !!(upOk && fresh && hold), A: !!(dropOk && rangeOk), P: touchOk, C: !!turn },
+      price: c, prev_close: s.c[i - 1], ma: m, touch: touch,
+      retest_high: rnd(h), brk_age: brk >= 0 ? (i - brk) : null,
+      turn_txt: turnTxt, upper_wick: rnd(upperWick, 4),
+      gap_ma20: rnd((c / m[20] - 1.0) * 100.0, 4), gap_ma60: rnd((c / m[60] - 1.0) * 100.0, 4),
+      near_gap: rnd(nearGap, 4), near_ma: RS_RETEST_MA, near: near,
+      surge_blocked: !!(rngPct !== null && rngPct > RS_RANGE_MAX), surge_pct: rnd(rngPct, 4),
+      plan: retestShortPlan(c, h, line),
+      hold_bars: RS_HOLD_BARS, hold_hours: RS_HOLD_BARS * 5 / 60.0,
+      vol_ratio: vol.ratio, vol_raw: vol.raw, vol_frac: vol.frac, vol_state: vol.state,
+      last_t: s.t[i], volume: s.v[i]
+    };
+    if (seriesN > 0) {
+      var start = Math.max(0, n - seriesN);
+      var ser = {
+        t: s.t.slice(start), o: sliceRnd(s.o, start), h: sliceRnd(s.h, start),
+        l: sliceRnd(s.l, start), c: sliceRnd(s.c, start), v: sliceRnd(s.v, start, 6)
+      };
+      for (var mp = 0; mp < MA_PERIODS.length; mp++) {
+        var pd = MA_PERIODS[mp];
+        ser["ma" + pd] = sliceRnd(mas[pd], start);
+      }
+      out.series = ser;
+    }
+    return out;
+  }
+
   function analyzeMa(candles, side, seriesN, interval, nowTs) {
+    if (side !== "long") return analyzeRetestShort(candles, seriesN, interval, nowTs);
     seriesN = seriesN || 0; interval = interval || "5m";
     var n = candles.length;
     if (n < MA_PERIODS[MA_PERIODS.length - 1]) return null;
