@@ -1519,7 +1519,8 @@
     }).join("");
     if(isMa){
       var longSide = d.side === "long";
-      if(d.touch) summary += '<span>' + (longSide ? '눌림' : '되돌림') + ' <b>MA' + d.touch.period + ' ' + (d.touch.bars_ago === 0 ? '0봉전' : '1봉전') + ' ' + (d.touch.dist >= 0 ? '+' : '') + d.touch.dist.toFixed(2) + '%</b></span>';
+      if(!longSide && d.brk_age !== null && d.brk_age !== undefined) summary += '<span>MA20 꺾임 <b>' + d.brk_age + '봉 전</b></span>';
+      if(d.touch) summary += '<span>' + (longSide ? '눌림' : '리테스트') + ' <b>MA' + d.touch.period + ' ' + (d.touch.dist >= 0 ? '+' : '') + d.touch.dist.toFixed(2) + '%' + (longSide ? ' ' + (d.touch.bars_ago === 0 ? '0봉전' : '1봉전') : (d.touch.count ? ' · ' + d.touch.count + '번째' : '')) + '</b></span>';
       summary += '<span>캔들 <b>' + esc(d.turn || (longSide ? '양봉' : '음봉')) + '</b></span>';
       if(d.strength !== null && d.strength !== undefined) summary += '<span>체결강도 <b>' + esc(d.strength.toFixed(1) + '%') + '</b></span>';
     } else if(d.strategy === "gongguri"){
@@ -1594,12 +1595,19 @@
     var defs;
     if(isMa){
       var ls = d.side === "long";
-      defs = [
-        ["220·480", "장기선 " + (ls ? "위" : "아래"), c.T],
-        ["60·120", "중기 " + (ls ? "지지" : "저항"), c.M],
-        ["5·20", "단기 " + (ls ? "정배열" : "역배열"), c.A],
-        [d.touch ? "MA" + d.touch.period : "눌림", "±0.8% " + (ls ? "터치" : "되돌림"), c.P],
-        ["캔들", d.turn || (ls ? "양봉" : "음봉"), c.C],
+      defs = ls ? [
+        ["220·480", "장기선 위", c.T],
+        ["60·120", "중기 지지", c.M],
+        ["5·20", "단기 정배열", c.A],
+        [d.touch ? "MA" + d.touch.period : "눌림", "±0.8% 터치", c.P],
+        ["캔들", d.turn || "양봉", c.C],
+        ["V", "거래량 1.5배", volPass]
+      ] : [
+        ["120·220·480", "장기 역배열", c.T],
+        ["꺾임", "MA20 이탈", c.M],
+        ["A", "꺾임 −1% 이상", c.A],
+        [d.touch ? "MA" + d.touch.period : "MA60", "리테스트", c.P],
+        ["캔들", d.turn || "음봉", c.C],
         ["V", "거래량 1.5배", volPass]
       ];
     } else if(d.strategy === "gongguri"){
