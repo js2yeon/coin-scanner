@@ -1271,6 +1271,8 @@
       if (!ser.spanA) ser.spanA = nullSafeShift(spanARaw, start, n, 26);
       if (!ser.spanB) ser.spanB = nullSafeShift(spanBRaw, start, n, 26);
     }
+    /* BB40 상한(40봉, 2.0σ) — 1번 BB40 차트와 같은 값. 2~7번 차트에서도 청록 점선으로 함께 깐다. */
+    if (!ser.bb40_up) ser.bb40_up = sliceRnd(bollinger(closes, 40, 2.0).up, start);
     return ser;
   }
 

@@ -579,11 +579,12 @@
   var KIJUN_ITEM = '<span><i style="background:#9aa5b4"></i>기준선</span>';
   var CLOUD_ITEM = '<span><i class="cloud"></i>구름대</span>';
   var DANTE_ITEM = '<span><i class="dot"></i>단테세력선(파란점선)</span>';
+  var BB40_ITEM = '<span><i style="background:#22d3ee"></i>BB40 상한(청록점선)</span>';
   var PLAN_ITEMS = '' +
     '<span><i style="background:#ffffff"></i>진입</span>' +
     '<span><i style="background:#ff4d6d"></i>손절</span>' +
     '<span><i style="background:#4ade80"></i>1·2차 목표</span>';
-  var MA_LEGEND = MA_ITEMS + TENKAN_ITEM + KIJUN_ITEM + CLOUD_ITEM + DANTE_ITEM + PLAN_ITEMS;
+  var MA_LEGEND = BB40_ITEM + MA_ITEMS + TENKAN_ITEM + KIJUN_ITEM + CLOUD_ITEM + DANTE_ITEM + PLAN_ITEMS;
 
   var LEGEND_HTML = {
     "ichimoku_bb":'' +
@@ -595,26 +596,26 @@
       '<span><i style="background:#b78bff"></i>BB55 상한</span>' +
       '<span><i style="background:#5fe0d6"></i>Env13 상한</span>' +
       '<span><i style="background:#9dc0ff"></i>Env22 상한</span>' +
-      TENKAN_ITEM + KIJUN_ITEM + CLOUD_ITEM + MA_ITEMS + DANTE_ITEM,
+      BB40_ITEM + TENKAN_ITEM + KIJUN_ITEM + CLOUD_ITEM + MA_ITEMS + DANTE_ITEM,
     "ma_long":MA_LEGEND,
     "ma_short":MA_LEGEND,
     "gongguri":'' +
       '<span><i style="background:#f5c46a"></i>직각선 TOP</span>' +
       '<span><i style="background:#a78bfa"></i>박스 하단 BTM</span>' +
       '<span><i style="background:#e879f9"></i>매매선 26(기준선)</span>' +
-      TENKAN_ITEM + CLOUD_ITEM + MA_ITEMS + DANTE_ITEM + PLAN_ITEMS,
+      BB40_ITEM + TENKAN_ITEM + CLOUD_ITEM + MA_ITEMS + DANTE_ITEM + PLAN_ITEMS,
     "dante":'' +
       '<span><i class="dot"></i>단테세력선(파란점선) 25봉 투영</span>' +
-      TENKAN_ITEM + KIJUN_ITEM + CLOUD_ITEM + MA_ITEMS + PLAN_ITEMS,
+      BB40_ITEM + TENKAN_ITEM + KIJUN_ITEM + CLOUD_ITEM + MA_ITEMS + PLAN_ITEMS,
     "overheat_short":'' +
       '<span><i style="background:#ffcc66"></i>BB(20,2) 상한</span>' +
       '<span><i style="background:#96a2be"></i>BB 중심</span>' +
       '<span><i style="background:rgba(120,160,200,.45)"></i>BB 하한</span>' +
-      MA_ITEMS + TENKAN_ITEM + KIJUN_ITEM + CLOUD_ITEM + DANTE_ITEM +
+      BB40_ITEM + MA_ITEMS + TENKAN_ITEM + KIJUN_ITEM + CLOUD_ITEM + DANTE_ITEM +
       '<span><i style="background:#ff4d6d"></i>손절 +3×ATR</span>'
   };
 
-  var DANTE_FOOT = '차트의 파란 원형 점 = 단테세력선(파란점선, EMA20 + 2σ, 25봉 오른쪽 이동) — 마지막 봉 오른쪽 25봉까지 미래 구간에도 점이 이어집니다. 7개 이평선·일목 구름대·전환/기준선은 모든 전략 차트에 함께 깔립니다.';
+  var DANTE_FOOT = '차트의 파란 원형 점 = 단테세력선(파란점선, EMA20 + 2σ, 25봉 오른쪽 이동) — 마지막 봉 오른쪽 25봉까지 미래 구간에도 점이 이어집니다. 7개 이평선·일목 구름대·전환/기준선·BB40 상한(청록 점선)은 모든 전략 차트에 함께 깔립니다.';
 
   var FOOT_HTML = {
     "ichimoku_bb":'' +
@@ -1498,6 +1499,12 @@
         ["BB40 상한", d.bb40_up], ["BB20 상한", d.bb20_up]
       ];
     }
+    /* 2~7번 차트에도 BB40 상한 값을 함께 보여 준다(1번 BB40은 위 rows에 이미 있음) */
+    if(d.strategy !== "ichimoku_bb" && d.series && d.series.bb40_up){
+      var b40v = null;
+      for(var bi = d.series.bb40_up.length - 1; bi >= 0; bi--){ if(d.series.bb40_up[bi] != null){ b40v = d.series.bb40_up[bi]; break; } }
+      if(b40v != null) rows.push(["BB40 상한", b40v]);
+    }
     var summary = rows.map(function(r){
       var v = (typeof r[1] === "string") ? esc(r[1]) : esc(fmtPrice(r[1]));
       return '<span>' + r[0] + ' <b>' + v + '</b></span>';
@@ -1719,6 +1726,12 @@
         }
       }
     }
+    /* BB40 상한(청록 점선)도 공통 배경 — 1번 BB40은 이미 핵심선으로 범위에 들어간다 */
+    if(d.strategy !== "ichimoku_bb" && s.bb40_up){
+      for(i = 0; i < n; i++){
+        if(s.bb40_up[i] != null && nearPx(s.bb40_up[i])) vals.push(s.bb40_up[i]);
+      }
+    }
     var danteArr = d.dante || [];
     for(i = 0; i < danteArr.length; i++){
       if(danteArr[i] != null) vals.push(danteArr[i]);
@@ -1832,6 +1845,10 @@
     if(d.strategy !== "ichimoku_bb"){
       if(d.strategy !== "gongguri" && s.kijun) line(s.kijun, "#9aa5b4", 1.05);
       if(s.tenkan) line(s.tenkan, "#b46eff", 1.05);
+    }
+    /* 공통 배경 — BB40 상한 청록 점선. 1번 BB40 차트는 위 핵심선에서 진하게(1.9) 그린다. */
+    if(d.strategy !== "ichimoku_bb" && s.bb40_up){
+      line(s.bb40_up, "#22d3ee", 1.5, [6, 4]);
     }
     ctx.restore();
 
