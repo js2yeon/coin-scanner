@@ -7,3 +7,13 @@ Gate.io USDT 무기한 선물 시세를 훑어 7가지 전략의 조건 충족 �
 - `manifest.json` / `sw.js` — 홈 화면 설치(PWA)용, scope `/coin-scanner/`
 
 데이터는 [Gate.io 공개 시세 API](https://api.gateio.ws/api/v4/futures/usdt/tickers)만 사용하며, 별도 서버나 키가 필요하지 않습니다.
+
+## 배포
+
+GitHub Pages가 `gh-pages` 브랜치에서 게시됩니다(`https://js2yeon.github.io/coin-scanner/`).
+수정은 `main`에 커밋한 뒤 아래처럼 게시 브랜치로 밀어 주세요.
+
+```sh
+git push origin main
+git push origin main:gh-pages
+```
