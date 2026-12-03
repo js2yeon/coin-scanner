@@ -1273,6 +1273,14 @@
     }
     /* BB40 상한(40봉, 2.0σ) — 1번 BB40 차트와 같은 값. 2~7번 차트에서도 청록 점선으로 함께 깐다. */
     if (!ser.bb40_up) ser.bb40_up = sliceRnd(bollinger(closes, 40, 2.0).up, start);
+    /* BB(20,2) 상한·중심·하한(20봉, 2.0σ) — 1번 BB40 차트의 BB20 상한과 같은 값.
+       1~7번 모든 전략 차트의 공통 배경으로 깐다(이미 계산된 키는 그대로 둔다). */
+    if (!ser.bb20_up || !ser.bb20_mid || !ser.bb20_low) {
+      var bb20 = bollinger(closes, 20, 2.0);
+      if (!ser.bb20_up) ser.bb20_up = sliceRnd(bb20.up, start);
+      if (!ser.bb20_mid) ser.bb20_mid = sliceRnd(bb20.mid, start);
+      if (!ser.bb20_low) ser.bb20_low = sliceRnd(bb20.low, start);
+    }
     return ser;
   }
 
