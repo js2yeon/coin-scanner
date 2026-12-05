@@ -1,5 +1,5 @@
 /* 코인선물 조건검색기 — 정적 PWA용 클라이언트 엔진
- * 미니앱 백엔드(mini-apps/coin-scanner/app.py)의 7전략 계산·트레이드 플랜·차트 페이로드를
+ * 미니앱 백엔드(mini-apps/coin-scanner/app.py)의 8전략 계산·트레이드 플랜·차트 페이로드를
  * 브라우저에서 그대로 계산하기 위해 1:1로 옮긴 파일입니다. (Gate.io 공개 API 직접 호출)
  */
 (function (global) {
