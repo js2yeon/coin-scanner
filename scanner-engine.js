@@ -1453,7 +1453,7 @@
     var limit = (strategy === "overheat_short") ? R1_CANDLES : CHART_CANDLES;
 
     return fetchCandles(contract, interval, limit).then(function (candles) {
-      if (!candles) return { ok: false, error: "캔들 데이터를 받지 못했습니다" };
+      if (!candles) return { ok: false, error: "‘" + symbolOf(contract) + "’ 종목의 캔들을 받지 못했어요. Gate.io USDT 무기한 선물 티커가 맞는지 확인해 주세요." };
       var item;
       if (strategy === "overheat_short") {
         var rankPct = (q.rank !== undefined && q.rank !== null && q.rank !== "" && q.rank !== "null") ? num(q.rank) : null;
@@ -1550,6 +1550,50 @@
     });
   }
 
+  /* ------------------------------------------------------------- api/symbols */
+  /* 종목 검색 자동완성·존재 확인용 — 거래 중인 Gate.io USDT 무기한 선물 전 종목.
+     24시간 거래대금 순으로 이름만 돌려준다(응답이 가볍도록 volume·stock 은 상위 400개만). */
+  var SYMBOLS_CACHE = { at: 0, data: null };
+  var SYMBOLS_TTL_MS = 600000;
+  function apiSymbols() {
+    var now = Date.now();
+    if (SYMBOLS_CACHE.data && now - SYMBOLS_CACHE.at < SYMBOLS_TTL_MS) {
+      return Promise.resolve(SYMBOLS_CACHE.data);
+    }
+    return Promise.all([
+      getJSON("/tickers", null, 8000),
+      getJSON("/contracts", null, 8000)
+    ]).then(function (res) {
+      var tickers = res[0] || [], contracts = res[1] || [];
+      var meta = {};
+      contracts.forEach(function (c) { meta[c.name] = c; });
+      var rows = [];
+      tickers.forEach(function (t) {
+        var name = t.contract;
+        if (!name || name.slice(-5) !== "_USDT") return;
+        var m = meta[name];
+        if (!m) return;
+        if (m.status !== "trading" || m.in_delisting) return;
+        rows.push({
+          symbol: symbolOf(name), contract: name,
+          volume: Math.round(num(t.volume_24h_quote)),
+          stock: m.contract_type === "stocks"
+        });
+      });
+      rows.sort(function (a, b) { return b.volume - a.volume; });
+      if (!rows.length) return { ok: false, error: "종목 목록을 받지 못했습니다" };
+      var out = {
+        ok: true, count: rows.length, updated_at: Math.floor(now / 1000),
+        symbols: rows.map(function (r) { return r.symbol; }),
+        rows: rows.slice(0, 400)
+      };
+      SYMBOLS_CACHE = { at: now, data: out };
+      return out;
+    }).catch(function () {
+      return { ok: false, error: "종목 목록을 받지 못했습니다" };
+    });
+  }
+
   /* --------------------------------------------------------------- api/load */
   function apiLoad() {
     return Promise.resolve({
@@ -1597,13 +1641,14 @@
     route = route.replace(/^\.?\//, "").replace(/^api\//, "");
     if (route === "scan") return apiScan(query);
     if (route === "chart") return apiChart(query);
+    if (route === "symbols") return apiSymbols();
     if (route === "load") return apiLoad();
     return Promise.resolve({ ok: false, error: "알 수 없는 요청: " + path });
   }
 
   var ENGINE = {
     handleApi: handleApi,
-    apiScan: apiScan, apiChart: apiChart, apiLoad: apiLoad,
+    apiScan: apiScan, apiChart: apiChart, apiLoad: apiLoad, apiSymbols: apiSymbols,
     analyze: analyze, analyzeBbEnv: analyzeBbEnv, analyzeMa: analyzeMa,
     analyzeGongguri: analyzeGongguri, analyzeDante: analyzeDante,
     overheatShortItem: overheatShortItem, overheatShortScan: overheatShortScan,

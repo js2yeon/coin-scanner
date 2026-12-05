@@ -262,7 +262,7 @@
   }
   .chart-close svg{width:15px;height:15px}
 
-  .chart-tools{display:flex;align-items:center;gap:8px;padding:0 2px 10px}
+  .chart-tools{display:flex;align-items:center;gap:8px;padding:0 2px 10px;flex-wrap:wrap}
   .chart-tools .seg{flex:1}
   .live-dot{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:var(--dim);white-space:nowrap}
   .live-dot i{width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 8px var(--mint);display:block}
@@ -326,6 +326,50 @@
   @media (min-width:1000px) and (max-width:1180px){
     .chart-box{height:340px}
   }
+  /* ------------------------------------------------------- symbol search */
+  .symbol-form{display:flex;gap:8px;align-items:stretch}
+  .symbol-input{
+    flex:1 1 auto;min-width:0;height:42px;padding:0 14px;border-radius:14px;
+    background:rgba(255,255,255,.05);border:1px solid var(--line-2);color:var(--ink);
+    font:inherit;font-size:15px;letter-spacing:-.01em;outline:none;
+    -webkit-appearance:none;appearance:none;
+  }
+  .symbol-input::-webkit-search-cancel-button{-webkit-appearance:none}
+  .symbol-input::placeholder{color:var(--dim);font-size:13px}
+  .symbol-input:focus{border-color:rgba(140,175,255,.6);background:rgba(255,255,255,.09);box-shadow:0 0 0 3px rgba(110,158,255,.13)}
+  .symbol-btn{
+    flex:0 0 auto;height:42px;padding:0 15px;border-radius:14px;cursor:pointer;font:inherit;
+    font-size:13px;font-weight:700;letter-spacing:-.02em;color:#eaf2ff;white-space:nowrap;
+    border:1px solid rgba(125,172,255,.45);
+    background:linear-gradient(180deg,rgba(120,170,255,.34),rgba(88,128,232,.26));
+    box-shadow:0 8px 20px -14px rgba(90,130,235,1);
+    transition:transform .15s ease,opacity .15s ease;
+  }
+  .symbol-btn:active{transform:translateY(1px)}
+  .symbol-btn:disabled{opacity:.55}
+  .symbol-msg{margin-top:8px;font-size:12px;line-height:1.5;color:var(--muted)}
+  .symbol-msg b{color:var(--gold);font-weight:700}
+  .symbol-msg.bad{color:#ffbcc4}
+  .symbol-msg.bad b{color:#ff9fae}
+  .symbol-sugg{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .symbol-sugg button{
+    border:1px solid var(--line-2);background:rgba(255,255,255,.07);color:var(--ink);
+    font:inherit;font-size:12px;padding:5px 10px;border-radius:10px;cursor:pointer;
+  }
+  .symbol-sugg button:active{background:rgba(255,255,255,.14)}
+  .sym-tag{display:inline-block;margin-top:5px;padding:2px 8px;border-radius:999px;
+    font-size:10px;font-weight:600;letter-spacing:-.01em;color:var(--gold);
+    background:rgba(245,196,106,.12);border:1px solid rgba(245,196,106,.38)}
+  .chart-strat{display:flex;flex:1 0 100%;gap:5px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;-ms-overflow-style:none}
+  .chart-strat::-webkit-scrollbar{display:none}
+  .chart-strat button{
+    flex:0 0 auto;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);
+    color:var(--muted);font:inherit;font-size:11px;font-weight:600;letter-spacing:-.02em;
+    padding:6px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;
+  }
+  .chart-strat button.on{color:#0c1220;background:linear-gradient(180deg,#ffe6a8,#f5c46a);border-color:transparent}
+  .plan-warn{margin-bottom:8px;padding:7px 9px;border-radius:10px;font-size:10.5px;line-height:1.45;
+    color:#ffd9a3;background:rgba(245,196,106,.10);border:1px solid rgba(245,196,106,.32)}
 </style>
 </head>
 <body>
@@ -362,6 +406,16 @@
             <button data-strategy="dante">6. 파란점선(단테)</button>
             <button data-strategy="overheat_short">7. 과열숏(R1)</button>
           </div>
+        </div>
+        <div class="ctrl-block">
+          <div class="ctrl-label"><span>종목 검색</span><span class="hint">조건에 없어도 차트로</span></div>
+          <form class="symbol-form" id="symbolForm" autocomplete="off" role="search">
+            <input class="symbol-input" id="symbolInput" type="search" inputmode="search" enterkeyhint="search"
+                   placeholder="종목 검색 (예: BTC, PEPE, SOL)" list="symbolList" aria-label="종목 검색">
+            <datalist id="symbolList"></datalist>
+            <button class="symbol-btn" id="symbolBtn" type="submit">차트 보기</button>
+          </form>
+          <div class="symbol-msg" id="symbolMsg" hidden></div>
         </div>
         <div class="ctrl-block" id="envBlock" hidden>
           <div class="ctrl-label"><span>엔벨로프 폭</span><span class="hint" id="envHint">자동</span></div>
@@ -436,6 +490,7 @@
         <div class="sym">
           <div class="name" id="chartName">차트</div>
           <div class="pair" id="chartPair">종목을 선택하세요</div>
+          <div class="sym-tag" id="chartTag" hidden>스캔 목록 밖 · 지표만 표시</div>
         </div>
         <div class="px" id="chartPx" hidden>
           <div class="last" id="chartLast">—</div>
@@ -454,6 +509,7 @@
           <button data-interval="4h">4시간</button>
           <button data-interval="1d">1일</button>
         </div>
+        <div class="chart-strat" id="chartStrategy" role="group" aria-label="차트 전략"></div>
       </div>
 
       <div class="chart-empty" id="chartEmpty">종목을 누르면 캔들차트가 여기에 표시됩니다</div>
@@ -485,7 +541,7 @@
 
 <div class="chart-backdrop" id="chartBackdrop"></div>
 
-<script src="./scanner-engine.js?v=7"></script>
+<script src="./scanner-engine.js?v=8"></script>
 <script>
 (function(){
   "use strict";
@@ -858,6 +914,134 @@
     return window.CS_ENGINE.handleApi(path);
   }
 
+  /* ------------------------------------------------------- symbol search */
+  var POPULAR_SYMBOLS = ["BTC","ETH","SOL","XRP","DOGE","BNB","ADA","SUI","PEPE","LINK",
+    "AVAX","TON","TRX","LTC","BCH","NEAR","APT","ARB","OP","WLD","ENA","HYPE","PENGU",
+    "SEI","INJ","TIA","AAVE","UNI","DOT","FIL"];
+  var SYM = { list: null, set: null, loading: null };
+
+  /* btc · BTCUSDT · BTC_USDT · btc/usdt → BTC_USDT */
+  function normalizeContract(raw){
+    var s = String(raw || "").toUpperCase().replace(/\s+/g, "").replace(/[,/]/g, "");
+    if(!s) return "";
+    s = s.replace(/-?PERP$/, "").replace(/^\$/, "");
+    if(s.slice(-5) === "_USDT") s = s.slice(0, -5);
+    else if(s.slice(-4) === "USDT" && s.length > 4) s = s.slice(0, -4);
+    if(!/^[A-Z0-9._-]{1,24}$/.test(s)) return "";
+    return s + "_USDT";
+  }
+
+  function symbolBase(contract){ return String(contract || "").replace("_USDT", ""); }
+
+  function ensureSymbolList(){
+    if(SYM.set) return Promise.resolve(SYM.list);
+    if(SYM.loading) return SYM.loading;
+    SYM.loading = api("api/symbols", 12000).then(function(d){
+      var names = (d && d.symbols) || [];
+      if(!names.length) return null;
+      var set = {};
+      for(var i = 0; i < names.length; i++) set[names[i]] = 1;
+      SYM.list = names;
+      SYM.set = set;
+      fillSymbolDatalist(names);
+      return names;
+    }).catch(function(){ return null; }).finally(function(){ SYM.loading = null; });
+    return SYM.loading;
+  }
+
+  function fillSymbolDatalist(names){
+    var dl = $("symbolList");
+    if(!dl) return;
+    var seen = {}, out = [];
+    function push(sym){
+      if(!sym || seen[sym]) return;
+      seen[sym] = 1;
+      out.push('<option value="' + esc(sym) + '"></option>');
+    }
+    for(var p = 0; p < POPULAR_SYMBOLS.length; p++) push(POPULAR_SYMBOLS[p]);
+    var cap = 600;
+    for(var i = 0; names && i < names.length && out.length < cap; i++) push(names[i]);
+    dl.innerHTML = out.join("");
+  }
+
+  function setSymbolMsg(html, isErr){
+    var el = $("symbolMsg");
+    if(!el) return;
+    if(!html){ el.hidden = true; el.innerHTML = ""; return; }
+    el.hidden = false;
+    el.className = "symbol-msg" + (isErr ? " bad" : "");
+    el.innerHTML = html;
+  }
+
+  function suggestSymbols(base){
+    var names = SYM.list || [];
+    var hits = [];
+    for(var i = 0; i < names.length && hits.length < 3; i++){
+      var sym = names[i];
+      if(sym === base) continue;
+      if(sym.indexOf(base) === 0 || (base.length >= 3 && sym.indexOf(base) >= 0)) hits.push(sym);
+    }
+    if(!hits.length) return "";
+    var html = '<div class="symbol-sugg">';
+    for(var h = 0; h < hits.length; h++){
+      html += '<button type="button" data-sym="' + esc(hits[h]) + '">' + esc(hits[h]) + '</button>';
+    }
+    return html + '</div>';
+  }
+
+  function openSearchedChart(){
+    var input = $("symbolInput");
+    if(!input) return;
+    var contract = normalizeContract(input.value);
+    if(!contract){
+      setSymbolMsg("종목 이름을 입력해 주세요. 예: <b>BTC</b>, <b>PEPE</b>, <b>SOL</b>", true);
+      return;
+    }
+    var btn = $("symbolBtn");
+    if(btn){ btn.disabled = true; btn.textContent = "찾는 중"; }
+    setSymbolMsg("", false);
+    ensureSymbolList().then(function(names){
+      if(names && !SYM.set[symbolBase(contract)]){
+        setSymbolMsg("<b>" + esc(symbolBase(contract)) + "</b> 종목은 Gate.io USDT 무기한 선물에 없어요. 티커를 다시 확인해 주세요." + suggestSymbols(symbolBase(contract)), true);
+        return;
+      }
+      input.value = symbolBase(contract);
+      openChart(contract);
+      try{ input.blur(); }catch(e){}
+    }).finally(function(){
+      if(btn){ btn.disabled = false; btn.textContent = "차트 보기"; }
+    });
+  }
+
+  function chartItemOf(contract){
+    var pool = (S.results || []).concat(S.near || []);
+    for(var i = 0; i < pool.length; i++){
+      if(pool[i].contract === contract) return pool[i];
+    }
+    return null;
+  }
+
+  /* 차트 안에서 바로 전략(지표)을 바꿔 보는 칩 — 모바일 시트가 열려 있어도 쓸 수 있게 */
+  var CHART_STRAT_SHORT = {"ichimoku_bb":"BB40","bb_env":"떡상이","ma_long":"이평 롱","ma_short":"이평 숏","gongguri":"공구리","dante":"단테","overheat_short":"과열숏"};
+  var CHART_STRAT_ORDER = ["ichimoku_bb","bb_env","ma_long","ma_short","gongguri","dante","overheat_short"];
+
+  function buildChartStrategy(){
+    var wrap = $("chartStrategy");
+    if(!wrap) return;
+    wrap.innerHTML = CHART_STRAT_ORDER.map(function(k){
+      return '<button type="button" data-strategy="' + k + '">' + CHART_STRAT_SHORT[k] + '</button>';
+    }).join("");
+  }
+
+  function syncChartStrategy(){
+    var wrap = $("chartStrategy");
+    if(!wrap) return;
+    var bs = wrap.querySelectorAll("button[data-strategy]");
+    for(var i = 0; i < bs.length; i++){
+      bs[i].classList.toggle("on", bs[i].getAttribute("data-strategy") === S.strategy);
+    }
+  }
+
   /* ------------------------------------------------------------- ui state */
   function syncControls(){
     var sb = $("strategySeg").querySelectorAll("button");
@@ -900,6 +1084,7 @@
     $("legend").innerHTML = LEGEND_HTML[S.strategy] || "";
     $("footNote").innerHTML = FOOT_HTML[S.strategy] || "";
     $("universeNote").textContent = "거래대금 " + fmtVol(S.minVol) + " 이상 상위 60종목";
+    syncChartStrategy();
     renderLogic();
   }
 
@@ -1346,6 +1531,10 @@
       clearError();
       renderList();
       if(S.chart.contract && S.chart.data){
+        var citem = chartItemOf(S.chart.contract);
+        S.chart.rank = citem ? citem.rank_pct : null;
+        S.chart.ret1h = citem ? citem.ret_1h : null;
+        S.chart.inList = !!citem;
         var ckey = S.chart.contract + "|" + S.chart.interval + "|" + S.strategy + "|" + S.envMode;
         delete S.chart.cache[ckey];
         loadChart(S.chart.contract, S.chart.interval, true);
@@ -1385,13 +1574,10 @@
     S.chart.contract = contract;
     if(!S.chart.interval) S.chart.interval = S.interval;
     if(S.strategy === "overheat_short") S.chart.interval = "5m";
-    var found = null;
-    var pool = (S.results || []).concat(S.near || []);
-    for(var pi = 0; pi < pool.length; pi++){
-      if(pool[pi].contract === contract){ found = pool[pi]; break; }
-    }
+    var found = chartItemOf(contract);
     S.chart.rank = found ? found.rank_pct : null;
     S.chart.ret1h = found ? found.ret_1h : null;
+    S.chart.inList = !!found;
     if(!isWide()) document.body.classList.add("sheet-open");
     $("chartPanel").classList.add("open");
     $("chartPanel").classList.add("has-data");
@@ -1474,6 +1660,8 @@
     chg.textContent = fmtPct(d.change);
     chg.className = "chg " + dirClass(d.change);
     $("chartPanel").classList.add("has-data");
+    var tagEl = $("chartTag");
+    if(tagEl) tagEl.hidden = !!S.chart.inList;
 
     var isEnv = (d.strategy === "bb_env");
     var isMa = isMaStrategy(d.strategy);
@@ -1587,6 +1775,10 @@
     } else {
       planBox.hidden = true;
       planBox.innerHTML = "";
+    }
+    /* 검색으로 연 종목은 스캔 조건을 통과했다는 뜻이 아니므로, 진입·손절·목표는 참고값임을 밝힌다. */
+    if(d.plan && !S.chart.inList && !planBox.hidden){
+      planBox.innerHTML = '<div class="plan-warn">지금 스캔 조건을 통과한 자리가 아니에요. 아래 진입·호가·목표는 현재가 기준 참고값입니다.</div>' + planBox.innerHTML;
     }
 
     var c = d.cond || {};
@@ -2176,6 +2368,15 @@
     loadChart(S.chart.contract, v);
   });
 
+  $("chartStrategy").addEventListener("click", function(ev){
+    var b = ev.target.closest("button[data-strategy]");
+    if(!b) return;
+    var v = b.getAttribute("data-strategy");
+    if(!v || v === S.strategy) return;
+    var tab = document.querySelector('#strategySeg button[data-strategy="' + v + '"]');
+    if(tab) tab.click();
+  });
+
   $("chartClose").addEventListener("click", closeChart);
   $("chartBackdrop").addEventListener("click", closeChart);
 
@@ -2199,6 +2400,22 @@
       scan(false);
     }
   });
+
+  /* ------------------------------------------------------ symbol search */
+  buildChartStrategy();
+  fillSymbolDatalist(null);
+  var symForm = $("symbolForm");
+  if(symForm) symForm.addEventListener("submit", function(ev){ ev.preventDefault(); openSearchedChart(); });
+  var symMsg = $("symbolMsg");
+  if(symMsg) symMsg.addEventListener("click", function(ev){
+    var b = ev.target.closest ? ev.target.closest("button[data-sym]") : null;
+    if(!b) return;
+    var inp = $("symbolInput");
+    if(inp) inp.value = b.getAttribute("data-sym");
+    openSearchedChart();
+  });
+  var symInput = $("symbolInput");
+  if(symInput) symInput.addEventListener("input", function(){ setSymbolMsg("", false); });
 
   /* start */
   syncControls();
