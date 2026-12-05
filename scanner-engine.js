@@ -22,6 +22,8 @@
 
   var MA_PERIODS = [5, 15, 20, 60, 120, 220, 480];
   var MA_CANDLES = 520;
+  /* 차트 응답용 봉 수 — app.py CHART_CANDLES(600)와 같은 값(MA480+표시 80+여유). */
+  var CHART_CANDLES = 600;
   var MA_TOUCH_TOL = 0.8;
   var MA_NEAR_GAP = 2.5;
   var PLAN_TIGHT = 0.5;
@@ -62,7 +64,8 @@
   var GG_PLAN_WIDE = 3.5;
   var GG_PLAN_CLAMP = [0.8, 3.5];
   var GG_RR = [1.5, 2.5];
-  var GG_CANDLES = 200;
+  /* 공구리 스캔·차트 봉 수 — 130봉이면 박스 인식이 15종목 비고 차트와 값이 갈렸다(2026-12-05). */
+  var GG_CANDLES = 600;
 
   var DANTE_PERIOD = 20;
   var DANTE_MULT = 2.0;
@@ -1277,7 +1280,8 @@
         };
       }
       var limit = (strategy === "overheat_short") ? R1_CANDLES :
-        ((strategy === "ma_long" || strategy === "ma_short") ? MA_CANDLES : 130);
+        ((strategy === "ma_long" || strategy === "ma_short") ? MA_CANDLES :
+          (strategy === "gongguri" ? GG_CANDLES : 130));
       var deadline = t0 + 30000;
       var fetched = [];
       return pool(rows, WORKERS, function (row) {
@@ -1445,8 +1449,8 @@
     if (strategy === "overheat_short") interval = "5m";
     var envMode = q.env || ENV_DEFAULT;
     if (ENV_CHOICES.indexOf(envMode) < 0) envMode = ENV_DEFAULT;
-    /* 모든 전략 차트에 7이평(MA480까지)을 같이 그리므로 520봉을 받는다. */
-    var limit = (strategy === "overheat_short") ? R1_CANDLES : MA_CANDLES;
+    /* 모든 전략 차트에 7이평(MA480까지)을 같이 그리므로 600봉을 받는다(app.py 와 동일). */
+    var limit = (strategy === "overheat_short") ? R1_CANDLES : CHART_CANDLES;
 
     return fetchCandles(contract, interval, limit).then(function (candles) {
       if (!candles) return { ok: false, error: "캔들 데이터를 받지 못했습니다" };
