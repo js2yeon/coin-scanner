@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#070a12">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="Gate.io USDT 무기한 선물 7전략 실시간 조건검색기 (BB40·떡상이·이평 롱·숏·공구리직각선·단테세력선(파란점선)·과열숏 R1)">
+<meta name="description" content="Gate.io USDT 무기한 선물 8전략 실시간 조건검색기 (BB40·떡상이·이평 롱·숏·공구리직각선·단테세력선(파란점선)·과열숏 R1·일목 눌림 숏)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -405,6 +405,7 @@
             <button data-strategy="gongguri">5. 공구리직각선</button>
             <button data-strategy="dante">6. 파란점선(단테)</button>
             <button data-strategy="overheat_short">7. 과열숏(R1)</button>
+            <button data-strategy="ichi_pullback">8. 일목 눌림 숏</button>
           </div>
         </div>
         <div class="ctrl-block">
@@ -541,7 +542,7 @@
 
 <div class="chart-backdrop" id="chartBackdrop"></div>
 
-<script src="./scanner-engine.js?v=8"></script>
+<script src="./scanner-engine.js?v=9"></script>
 <script>
 (function(){
   "use strict";
@@ -552,7 +553,7 @@
   var INTERVAL_LABEL = {"5m":"5분봉","15m":"15분봉","30m":"30분봉","4h":"4시간봉","1d":"일봉"};
   var INTERVAL_MS = {"5m":300000,"15m":900000,"30m":1800000,"4h":14400000,"1d":86400000};
 
-  var STRATEGY_LABEL = {"ichimoku_bb":"BB40","bb_env":"떡상이","ma_long":"이평 롱","ma_short":"이평 숏","gongguri":"공구리직각선","dante":"단테세력선(파란점선)","overheat_short":"과열숏(R1)"};
+  var STRATEGY_LABEL = {"ichimoku_bb":"BB40","bb_env":"떡상이","ma_long":"이평 롱","ma_short":"이평 숏","gongguri":"공구리직각선","dante":"단테세력선(파란점선)","overheat_short":"과열숏(R1)","ichi_pullback":"일목 눌림 숏"};
   var STRATEGY_SUB = {
     "ichimoku_bb":"구름·기준선 위에서 BB40 상한 돌파 실시간 스캔",
     "bb_env":"BB(45/55) + 엔벨로프(13/22) 4선 돌파 급등 출발 스캔",
@@ -560,13 +561,14 @@
     "ma_short":"상승 꺾임 리테스트 숏 플랜",
     "gongguri":"직각선(15봉 박스 상단) 돌파·눌림 지지 스캔",
     "dante":"단테세력선(파란점선 · EMA20+2σ, 25봉 이동) 돌파·지지 스캔",
-    "overheat_short":"1시간 과열 상위 20% + 1h 역배열 + BB 상단 숏 · 16시간 청산"
+    "overheat_short":"1시간 과열 상위 20% + 1h 역배열 + BB 상단 숏 · 16시간 청산",
+    "ichi_pullback":"데드크로스 뒤 캔들이 전환선(9) 상향 돌파하는 되돌림 숏 스캔"
   };
-  var STRENGTH_THRESHOLD = {"ichimoku_bb":110,"bb_env":100,"ma_long":110,"ma_short":110,"gongguri":100,"dante":100,"overheat_short":100};
+  var STRENGTH_THRESHOLD = {"ichimoku_bb":110,"bb_env":100,"ma_long":110,"ma_short":110,"gongguri":100,"dante":100,"overheat_short":100,"ichi_pullback":100};
   var STRENGTH_HINT = {"ichimoku_bb":"BB40 · 5분봉 권장","bb_env":"4선 돌파 · 5분봉 권장",
                        "ma_long":"7이평 · 5분봉 권장","ma_short":"상승 꺾임 리테숏 · 5분봉",
                        "gongguri":"직각선 · 5분봉 권장","dante":"단테세력선 · 5분봉 권장",
-                       "overheat_short":"R1 · 5분봉 전용"};
+                       "overheat_short":"R1 · 5분봉 전용","ichi_pullback":"일목 눌림 숏 · 5분봉 권장"};
   var ENV_AUTO = BOOT.env_auto || {"5m":1.0,"15m":1.2,"30m":1.5,"4h":2.0,"1d":2.5};
   var ENV_LABEL = {"auto":"자동","1.0":"1.0%","1.5":"1.5%","2.5":"2.5%"};
   function envPctOf(interval, mode){
@@ -620,6 +622,10 @@
       {k:"bb_low", c:"rgba(120,160,200,.45)", w:1, dash:[3,3]},
       {k:"bb_mid", c:"#96a2be", w:1.2},
       {k:"bb_up", c:"#eab308", w:1.9, dash:[6,4]}
+    ],
+    "ichi_pullback":[
+      {k:"tenkan", c:"#b46eff", w:2.6},
+      {k:"kijun", c:"#c7d0dd", w:1.8}
     ]
   };
 
@@ -669,7 +675,14 @@
       '<span><i style="background:#96a2be"></i>BB 중심</span>' +
       '<span><i style="background:rgba(120,160,200,.45)"></i>BB 하한</span>' +
       BB40_ITEM + MA_ITEMS + TENKAN_ITEM + KIJUN_ITEM + CLOUD_ITEM + DANTE_ITEM +
-      '<span><i style="background:#ff4d6d"></i>손절 +3×ATR</span>'
+      '<span><i style="background:#ff4d6d"></i>손절 +3×ATR</span>',
+    "ichi_pullback":'' +
+      '<span><i style="background:#b46eff"></i>전환선(9)</span>' +
+      '<span><i style="background:#c7d0dd"></i>기준선(26)</span>' +
+      CLOUD_ITEM +
+      '<span><i style="background:#ff8fa1"></i>데드크로스</span>' +
+      '<span><i style="background:#ffd166"></i>전환선 돌파</span>' +
+      MA_ITEMS + DANTE_ITEM + PLAN_ITEMS
   };
 
   var DANTE_FOOT = '차트의 파란 원형 점 = 단테세력선(파란점선, EMA20 + 2σ, 25봉 오른쪽 이동) — 마지막 봉 오른쪽 25봉까지 미래 구간에도 점이 이어집니다. 7개 이평선·일목 구름대·전환/기준선·BB40 상한(청록 점선)·BB20 상한(금색 점선)·중심(옅은 회색)·하한(옅은 점선)은 모든 전략 차트에 함께 깔립니다.';
@@ -718,7 +731,14 @@
       '진입 = 신호봉 종가 숏 · 손절 = 진입가 <b>+3 × ATR14(5분)</b> · <b>목표가 없음</b> — 192봉(16시간) 뒤 종가 청산 · 추천 <b>2x 이하</b><br>' +
       '승률 31% · 손절률 67%의 꼬리형 전략입니다. 지는 건 1%대로 잃고 이기는 건 5%씩 버는 구조라 <b>1~2% 짧은 익절을 하면 우위가 사라집니다</b>(+5%에서 자르면 기대수익 −0.06%). 16시간을 버틸 수 있는 소액·1~2종목으로만 쓰세요.<br>' +
       '차트에는 7개 이평선(5·15·20·60·120·220·480)과 일목 구름대(선행스팬 A·B를 26봉 앞에 투영, 후행스펜 제외)를 BB·단테 위에 옅게 겹쳐 보여줍니다.<br>' +
-      'R1은 5분봉으로 검증된 전략이라 봉 주기를 바꿔도 5분봉으로 계산합니다. 60초마다 자동 갱신.'
+      'R1은 5분봉으로 검증된 전략이라 봉 주기를 바꿔도 5분봉으로 계산합니다. 60초마다 자동 갱신.',
+    "ichi_pullback":'' +
+      '조건식 <code>D and B and not X</code><br>' +
+      'D <b>데드크로스</b> — 최근 24봉(2시간) 안에 전환선(9)이 기준선(26)을 하향 돌파했고 지금도 전환선 &lt; 기준선 · B <b>전환선 상향 돌파</b> — 직전 봉 종가 ≤ 직전 전환선 and 현재 봉 종가 &gt; 전환선(0~1봉 안, 지금도 전환선 위) · X <b>추격 제외</b> — 전환선 위 +2.5% 넘게 뛴 봉<br>' +
+      '데드크로스로 추세가 꺾인 뒤 가격이 전환선까지 되돌아와 다시 뚫고 올라오는 자리를 숏으로 봅니다. 되돌림이 기준선(26)까지 깊어지면 역배열이 풀리므로 기준선을 손절 기준으로 썼습니다.<br>' +
+      '진입 = 현재가 숏 · 손절 = <b>max(기준선, 진입가 + 1.5×ATR14)</b>(0.8~3.0% 보정) <b>×2</b> · 1차 목표 1:1.5 · 2차 목표 1:2.5<br>' +
+      '추천 배율 = 손절폭 × 배율 ≤ 10% (손절 0.8% 10x · 1.2% 7x · 1.6% 6x · 2.0% 5x · 2.5% 4x · 3.3% 3x · 5% 2x · 그 외 1x) · 1차 도달 시 절반 익절, 남은 절반은 원래 손절 유지<br>' +
+      '30종목 5분봉 4,400봉(2026-11-18~12-03, 15일) <b>2,540건 +0.195%/건</b> (승률 51.5%, 26/30종목 플러스, t=4.0) — 다만 그 기간이 BTC 20%대 하락장이라 <b>아무 자리나 잡은 숏(+0.145%/건)</b>보다 <b>+0.05%</b> 앞선 것이 진짜 우위입니다. 보유는 8시간(96봉)보다 16시간(192봉)이 조금 더 좋았습니다(+0.33%). 상승장·횡보장에서는 다시 검증해야 합니다. 60초마다 자동 갱신.',
   };
 
   /* ------------------------------------------- 전략별 로직 설명 (지금 코드 기준) */
@@ -797,6 +817,17 @@
         ["손절", "진입가 <b>+ 3 × ATR14(5분)</b> (평균 1.45%)"],
         ["청산", "<b>목표가 없음</b> — 192봉(16시간) 뒤 종가 청산"],
         ["주의", "<b>1~2% 조기 익절 금지</b> · 승률 31%·손절률 67% 꼬리형 · <b>추천 2x 이하</b>"]
+      ]
+    },
+    "ichi_pullback": {
+      t: "8. 일목 눌림 숏",
+      tag: "데드크로스 뒤 전환선 돌파",
+      rows: [
+        ["진입", "<b>데드크로스</b>(전환선 9 &lt; 기준선 26, 최근 <b>24봉</b> 안 하향 돌파) 상태에서 캔들이 <b>전환선을 상향 돌파</b>(직전 종가 ≤ 직전 전환선 → 현재 종가 &gt; 전환선)하면 숏 감시 — <b>1봉 전 돌파 후 유지</b>도 포함"],
+        ["제외", "전환선 위 <b>+2.5%</b> 넘게 뛴 봉은 추격으로 제외 · 데드크로스가 24봉보다 오래되면 제외 · 돌파가 데드크로스보다 먼저면 제외"],
+        ["손절", "<b>max(기준선, 진입가 + 1.5×ATR14)</b> — 기준선을 되찾으면 역배열이 풀려 숏 근거 소멸 (0.8~3.0% 보정 ×2)"],
+        ["목표", "1차 1.5R · 2차 2.5R — 1차에서 절반 익절, 남은 절반은 원래 손절"],
+        ["배율", "손절폭 × 배율 ≤ 10% (손절 1.9% → 5x)"]
       ]
     }
   };
@@ -1022,8 +1053,8 @@
   }
 
   /* 차트 안에서 바로 전략(지표)을 바꿔 보는 칩 — 모바일 시트가 열려 있어도 쓸 수 있게 */
-  var CHART_STRAT_SHORT = {"ichimoku_bb":"BB40","bb_env":"떡상이","ma_long":"이평 롱","ma_short":"이평 숏","gongguri":"공구리","dante":"단테","overheat_short":"과열숏"};
-  var CHART_STRAT_ORDER = ["ichimoku_bb","bb_env","ma_long","ma_short","gongguri","dante","overheat_short"];
+  var CHART_STRAT_SHORT = {"ichimoku_bb":"BB40","bb_env":"떡상이","ma_long":"이평 롱","ma_short":"이평 숏","gongguri":"공구리","dante":"단테","overheat_short":"과열숏","ichi_pullback":"일목 눌림 숏"};
+  var CHART_STRAT_ORDER = ["ichimoku_bb","bb_env","ma_long","ma_short","gongguri","dante","overheat_short","ichi_pullback"];
 
   function buildChartStrategy(){
     var wrap = $("chartStrategy");
@@ -1199,6 +1230,18 @@
       if(!out.length) out.push('<span class="badge ghost">과열 대기</span>');
       return out.join("");
     }
+    if(S.strategy === "ichi_pullback"){
+      if(!isNear && item.break_age !== null && item.break_age !== undefined){
+        out.push('<span class="badge gold">전환선 돌파 ' + (item.break_age === 0 ? "이번 봉" : item.break_age + "봉 전") + '</span>');
+      }
+      if(item.ext !== null && item.ext !== undefined){
+        out.push('<span class="badge ' + (item.ext >= 0 ? "lav" : "ghost") + '">전환선 ' + (item.ext >= 0 ? "+" : "") + item.ext.toFixed(2) + '%</span>');
+      }
+      if(c.D) out.push('<span class="badge ghost">데드크로스 ' + (item.cross_age != null ? item.cross_age + "봉 전" : "") + '</span>');
+      if(isNear && item.gap !== null && item.gap !== undefined) out.push('<span class="badge lav">전환선 ' + Math.abs(item.gap).toFixed(2) + '% 아래 대기</span>');
+      if(!out.length) out.push('<span class="badge ghost">전환선 돌파 대기</span>');
+      return out.join("");
+    }
     if(isMaStrategy(S.strategy)){
       var longSide = S.strategy === "ma_long";
       if(c.T) out.push('<span class="badge">' + (longSide ? "220·480 위" : "역배열 아래") + '</span>');
@@ -1313,6 +1356,12 @@
       if(item.rank_pct !== null && item.rank_pct !== undefined){
         nearLabel = "1h " + (item.ret_1h >= 0 ? "+" : "") + Number(item.ret_1h || 0).toFixed(2) + "% · 상위 " + Math.max(1, Math.round(100 - item.rank_pct)) + "%";
       }
+    } else if(S.strategy === "ichi_pullback"){
+      if(item.ext !== null && item.ext !== undefined){
+        nearLabel = (item.ext >= 0)
+          ? ("전환선 위 +" + item.ext.toFixed(2) + "%")
+          : ("전환선 " + Math.abs(item.ext).toFixed(2) + "% 아래");
+      }
     } else if(isMaStrategy(S.strategy)){
       if(item.near_gap !== null && item.near_gap !== undefined){
         nearLabel = "MA" + item.near_ma + " " + (item.near_gap >= 0 ? "+" : "") + item.near_gap.toFixed(2) + "%";
@@ -1343,6 +1392,12 @@
         '<div class="stat">거래량<b class="' + volHot.trim() + '">' + esc(volTxt) + '</b></div>' +
         '<div class="stat">직각선<b>' + esc(fmtPrice(item.top)) + '</b></div>' +
         '<div class="stat">매매선<b>' + esc(fmtPrice(item.mae)) + '</b></div>';
+    } else if(S.strategy === "ichi_pullback"){
+      stats = '' +
+        '<div class="stat">거래대금<b>' + esc(fmtVol(item.volume)) + '</b></div>' +
+        '<div class="stat">전환선<b>' + esc(fmtPrice(item.tenkan)) + '</b></div>' +
+        '<div class="stat">기준선<b>' + esc(fmtPrice(item.kijun)) + '</b></div>' +
+        '<div class="stat">데드크로스<b>' + (item.cross_age != null ? item.cross_age + '봉 전' : '—') + '</b></div>';
     } else if(isMaStrategy(S.strategy)){
       var longSide = S.strategy === "ma_long";
       stats = '' +
@@ -1408,7 +1463,8 @@
       (S.strategy === "ma_short" ? "종목 이평 숏(리테숏) 자리" :
       (S.strategy === "gongguri" ? "종목 직각선 돌파" :
       (S.strategy === "dante" ? "종목 단테세력선 돌파" :
-      (S.strategy === "overheat_short" ? "종목 과열숏(R1) 자리" : "종목 BB40 포착")))));
+      (S.strategy === "overheat_short" ? "종목 과열숏(R1) 자리" :
+      (S.strategy === "ichi_pullback" ? "종목 일목 눌림 숏 자리" : "종목 BB40 포착"))))));
     parts.push('<span class="big">' + (m.results ? m.results.length : 0) + '</span><span>' + hitLabel + '</span>');
     parts.push('<span class="dot-sep">·</span><span>' + (m.checked || 0) + '개 검사</span>');
     if(m.filtered_out) parts.push('<span class="dot-sep">·</span><span class="warn">필터로 ' + m.filtered_out + '개 제외</span>');
@@ -1460,6 +1516,13 @@
             '<p>감시 종목 전체에서 1시간 수익률이 상위 20% 안이고, 1시간봉이 역배열(EMA20&lt;EMA50)이며, 5분봉 종가가 볼린저(20,2) 상단을 뚫은 종목만 표시합니다. 순위는 들었는데 추세·밴드 조건이 남은 종목은 아래 근접 목록에 모았습니다.</p>' +
             '<span class="formula">순위 상위 20% and 1h EMA20&lt;EMA50 and 종가 ≥ BB(20,2) 상단 → 16시간 숏</span>' +
           '</div>';
+      } else if(S.strategy === "ichi_pullback"){
+        list.innerHTML = '' +
+          '<div class="empty">' +
+            '<h3>지금은 일목 눌림 숏 자리가 없습니다</h3>' +
+            '<p>일목 데드크로스(전환선 9 &lt; 기준선 26) 뒤 캔들이 전환선을 뚫고 올라오는 자리만 표시합니다. 데드크로스는 났는데 가격이 아직 전환선 아래에서 다가오는 종목은 아래 근접 목록에 모았습니다.</p>' +
+            '<span class="formula">데드크로스(24봉 안) and 직전 종가 ≤ 전환선 and 현재 종가 > 전환선</span>' +
+          '</div>';
       } else {
         list.innerHTML = (S.strategy === "bb_env") ? '' +
           '<div class="empty">' +
@@ -1484,7 +1547,8 @@
         (S.strategy === "ma_short" ? "역배열 · MA60 리테스트 대기" :
         (S.strategy === "gongguri" ? "직각선 1.5% 아래 · 박스 안 대기" :
         (S.strategy === "dante" ? "단테세력선 1.5% 아래 · 돌파 대기" :
-        (S.strategy === "overheat_short" ? "1시간 상위 20% · 1h 역배열·BB 상단 대기" : "구름·기준선 통과 · BB40 대기")))));
+        (S.strategy === "overheat_short" ? "1시간 상위 20% · 1h 역배열·BB 상단 대기" :
+        (S.strategy === "ichi_pullback" ? "데드크로스 유지 · 전환선 돌파 대기" : "구름·기준선 통과 · BB40 대기"))))));
       nearWrap.innerHTML = '' +
         '<div class="section-title">근접 종목<em>' + esc(nearTitle) + '</em><span class="line"></span></div>' +
         '<div class="list">' + near.map(function(it){ return cardHtml(it, true); }).join("") + '</div>';
@@ -1603,6 +1667,7 @@
     if(S.strategy === "gongguri") base += " · 직각선 15봉";
     if(S.strategy === "gongguri") base += " · 구름대";
     if(S.strategy === "overheat_short") base += " · 7이평 · 구름대";
+    if(S.strategy === "ichi_pullback") base += " · 일목 전환·기준선 · 구름대";
     if(S.strategy === "dante") base += " · 25봉 투영";
     return base;
   }
@@ -1682,6 +1747,11 @@
       ] : (d.strategy === "overheat_short") ? [
         ["BB 상한", d.bb_up], ["BB 중심", d.bb_mid], ["BB 하한", d.bb_low],
         ["ATR14", d.atr], ["손절 +3ATR", (d.atr_pct != null ? (d.atr_pct * 3).toFixed(2) + "%" : null)]
+      ] : (d.strategy === "ichi_pullback") ? [
+        ["전환선", d.tenkan], ["기준선", d.kijun],
+        ["전환선 대비", (d.ext != null ? fmtPct(d.ext, 2) : null)],
+        ["데드크로스", (d.cross_age != null ? d.cross_age + "봉 전" : "—")],
+        ["ATR14", d.atr]
       ] : isEnv ? [
         ["Env 폭", envPct.toFixed(1) + "%"], ["BB45 상한", d.bb45_up], ["BB55 상한", d.bb55_up],
         ["Env13 상한", d.env13_up], ["Env22 상한", d.env22_up]
@@ -1727,6 +1797,9 @@
       if(d.ret_1h !== null && d.ret_1h !== undefined) summary += '<span>1시간 <b>' + fmtPct(d.ret_1h, 2) + '</b></span>';
       summary += '<span>1h <b>' + (d.trend_dn ? 'EMA20 &lt; EMA50 역배열' : '역배열 아님') + '</b></span>';
       summary += '<span>보유 <b>192봉 · 16시간</b></span>';
+    } else if(d.strategy === "ichi_pullback"){
+      if(d.break_age !== null && d.break_age !== undefined) summary += '<span>전환선 돌파 <b>' + (d.break_age === 0 ? "이번 봉" : d.break_age + "봉 전") + '</b></span>';
+      if(d.strength !== null && d.strength !== undefined) summary += '<span>체결강도 <b>' + esc(d.strength.toFixed(1) + '%') + '</b></span>';
     } else if(isEnv){
       summary += '<span>4선 위 <b>' + (d.above || 0) + '/4</b></span>';
       if(d.ext !== null && d.ext !== undefined) summary += '<span>신선도 <b>' + (d.ext >= 0 ? "+" : "") + d.ext.toFixed(2) + '%</b></span>';
@@ -1826,6 +1899,14 @@
         ["B", "종가 ≥ BB(20,2) 상한", c.B],
         ["A", "ATR14 계산됨", c.A],
         ["X", "목표 없음 · 16h 청산", true]
+      ];
+    } else if(d.strategy === "ichi_pullback"){
+      defs = [
+        ["D", "데드크로스 24봉 안", c.D],
+        ["B", "전환선 상향 돌파", c.B],
+        ["S", "지금 전환선 위", c.S],
+        ["X", "추격 +2.5% 아님", !c.X],
+        ["SHORT", "되돌림 숏 자리", !!d.match]
       ];
     } else {
       defs = isEnv ? [
@@ -2088,6 +2169,39 @@
       line(s[specs[k].k], specs[k].c, specs[k].w, specs[k].dash);
     }
     ctx.restore();
+
+    /* 일목 눌림 숏 — 데드크로스 봉 / 전환선 상향 돌파 봉을 차트에 찍어 준다 */
+    if(d.strategy === "ichi_pullback"){
+      var marks = [];
+      if(d.cross_idx != null && d.cross_idx >= 0 && d.cross_idx < n) marks.push({i: d.cross_idx, t: "데드크로스", c: "#ff8fa1", below: true});
+      if(d.break_idx != null && d.break_idx >= 0 && d.break_idx < n) marks.push({i: d.break_idx, t: "전환선 돌파", c: "#ffd166", below: false});
+      var placed = [];
+      for(var mki = 0; mki < marks.length; mki++){
+        var mk = marks[mki];
+        var mkVal = (s.tenkan && s.tenkan[mk.i] != null) ? s.tenkan[mk.i] : s.c[mk.i];
+        var mkY = Y(mkVal);
+        if(mkY < g.pad.t - 2 || mkY > g.pad.t + g.ph + 2) continue;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(X(mk.i), mkY, 3.4, 0, Math.PI * 2);
+        ctx.fillStyle = mk.c;
+        ctx.fill();
+        ctx.font = '600 9.5px Pretendard, -apple-system, system-ui, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = mk.below ? "top" : "bottom";
+        var mkx = Math.min(Math.max(X(mk.i), g.pad.l + 32), g.pad.l + g.pw - 32);
+        var mkOff = mk.below ? 7 : -7;
+        /* 두 봉이 붙어 있으면 라벨이 겹치지 않게 한 줄씩 더 띄운다 */
+        for(var pz = 0; pz < placed.length; pz++){
+          if(Math.abs(placed[pz][0] - mkx) < 56 && Math.abs(placed[pz][1] - (mkY + mkOff)) < 14){
+            mkOff += mk.below ? 12 : -12;
+          }
+        }
+        placed.push([mkx, mkY + mkOff]);
+        ctx.fillText(mk.t, mkx, mkY + mkOff);
+        ctx.restore();
+      }
+    }
 
     /* 단테세력선 — 파란 원형 점. 마지막 봉 오른쪽 25봉은 미래 투영이라 살짝 옅게.
        봉 간격이 5px 미만인 좁은 화면에서는 한 칸씩 건너 찍어 '점'으로 보이게 한다. */

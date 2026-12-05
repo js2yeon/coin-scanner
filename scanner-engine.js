@@ -10,7 +10,7 @@
   var INTERVAL_SEC = { "5m": 300, "15m": 900, "30m": 1800, "4h": 14400, "1d": 86400 };
   var MIN_VOLS = [1000000, 5000000, 10000000];
   var STRENGTH_THRESHOLD = { ichimoku_bb: 110.0, bb_env: 100.0, ma_long: 110.0, ma_short: 110.0,
-    gongguri: 100.0, dante: 100.0, overheat_short: 100.0 };
+    gongguri: 100.0, dante: 100.0, overheat_short: 100.0, ichi_pullback: 100.0 };
   var MAX_UNIVERSE = 60;
   var MAX_METRIC_FETCH = 30;
   var WORKERS = 8;
@@ -88,6 +88,21 @@
   var R1_BUCKET_SEC = 300 * R1_LOOKBACK_BARS;
   var R1_CANDLES = 1000;
   var R1_MIN_SYMBOLS = 8;
+
+  /* --- 8. 일목 눌림 숏(ichi_pullback) — 데드크로스 뒤 전환선 상향 돌파 되돌림 숏 ---------
+     D  데드크로스: 최근 24봉 안에 전환선(9)이 기준선(26)을 하향 돌파, 지금도 전환선 < 기준선
+     B  전환선 상향 돌파: 직전 종가 <= 직전 전환선 and 현재 종가 > 전환선 (0~1봉 안, 지금도 위)
+     X  추격 금지: 전환선 위 +2.5% 넘게 뛴 봉은 제외  (app.py 와 같은 값) */
+  var ICHI_TENKAN = 9;
+  var ICHI_KIJUN = 26;
+  var ICHI_SPAN_B = 52;
+  var ICHI_CROSS_LOOK = 24;
+  var ICHI_FRESH_BARS = 2;
+  var ICHI_MAX_EXT = 2.5;
+  var ICHI_NEAR_BELOW = 1.5;
+  var ICHI_PLAN_ATR = 1.5;
+  var ICHI_PLAN_CLAMP = [0.8, 3.0];
+  var ICHI_CANDLES = 130;
 
   var HTTP_TIMEOUT = 6000;
 
@@ -1053,6 +1068,124 @@
     return out;
   }
 
+  /* ------------------------------------- 8. 일목 눌림 숏(ichi_pullback) */
+  function ichiPullbackPlan(entry, kijun, atr) {
+    /* 숏: 손절 = max(기준선, 진입가 + 1.5×ATR14) → 손절폭 0.8~3.0% 보정 후 ×2, 목표 1.5R·2.5R */
+    var atrSl = atr ? entry + ICHI_PLAN_ATR * atr : null;
+    var refs = [];
+    if (kijun !== null && kijun !== undefined && kijun > entry) refs.push(["기준선", kijun]);
+    if (atrSl !== null && atrSl > entry) refs.push(["ATR 1.5배", atrSl]);
+    var basis, baseRiskPct;
+    if (refs.length) {
+      var pick = refs[0];
+      for (var r = 1; r < refs.length; r++) if (refs[r][1] > pick[1]) pick = refs[r];
+      basis = pick[0];
+      baseRiskPct = (pick[1] - entry) / entry * 100.0;
+    } else {
+      basis = "기본";
+      baseRiskPct = ICHI_PLAN_CLAMP[0];
+    }
+    var clamped = false;
+    if (baseRiskPct < PLAN_TIGHT || baseRiskPct > ICHI_PLAN_CLAMP[1]) {
+      baseRiskPct = baseRiskPct < PLAN_TIGHT ? ICHI_PLAN_CLAMP[0] : ICHI_PLAN_CLAMP[1];
+      basis = basis + " 보정";
+      clamped = true;
+    }
+    var riskPct = baseRiskPct * SL_MULT;
+    var sl = entry * (1.0 + riskPct / 100.0);
+    var risk = Math.abs(sl - entry);
+    var tp1 = entry - RR_TARGETS[0] * risk;
+    var tp2 = entry - RR_TARGETS[1] * risk;
+    var lev = leverageFor(riskPct);
+    return {
+      position: "SHORT", position_kr: "매도",
+      entry: rnd(entry), sl: rnd(sl), tp1: rnd(tp1), tp2: rnd(tp2),
+      risk_pct: rnd(riskPct, 4), sl_base_pct: rnd(baseRiskPct, 4), sl_mult: SL_MULT,
+      tp1_pct: rnd((tp1 / entry - 1.0) * 100.0, 4), tp2_pct: rnd((tp2 / entry - 1.0) * 100.0, 4),
+      lev: lev, loss_pct: rnd(riskPct * lev, 3), rr1: RR_TARGETS[0], rr2: RR_TARGETS[1],
+      sl_basis: basis, sl_clamped: !!clamped,
+      hold_bars: 96, hold_hours: 8
+    };
+  }
+
+  function analyzeIchiPullback(candles, seriesN, interval, nowTs) {
+    seriesN = seriesN || 0; interval = interval || "5m";
+    var n = candles.length;
+    if (n < 60) return null;
+    var s = seriesOf(candles);
+    var tenkan = rollingMid(s.h, s.l, ICHI_TENKAN);
+    var kijun = rollingMid(s.h, s.l, ICHI_KIJUN);
+    var spanBRaw = rollingMid(s.h, s.l, ICHI_SPAN_B);
+    var spanARaw = new Array(n);
+    for (var a0 = 0; a0 < n; a0++) {
+      spanARaw[a0] = (tenkan[a0] !== null && kijun[a0] !== null) ? (tenkan[a0] + kijun[a0]) / 2.0 : null;
+    }
+    var atrArr = atr14(s.h, s.l, s.c);
+    var i = n - 1;
+    if (tenkan[i] === null || kijun[i] === null) return null;
+
+    /* D — 데드크로스(최근 24봉 안 하향 돌파) + 지금도 전환선 < 기준선 */
+    var crossIdx = null;
+    for (var q = i; q >= Math.max(i - ICHI_CROSS_LOOK, 1); q--) {
+      if (q < 1) break;
+      if (tenkan[q] === null || kijun[q] === null || tenkan[q - 1] === null || kijun[q - 1] === null) continue;
+      if (tenkan[q - 1] >= kijun[q - 1] && tenkan[q] < kijun[q]) { crossIdx = q; break; }
+    }
+    var dead = tenkan[i] < kijun[i];
+    var crossAge = crossIdx === null ? null : i - crossIdx;
+    var D = !!(dead && crossAge !== null);
+
+    /* B — 전환선 상향 돌파 (0~1봉 안) + 지금도 전환선 위 */
+    var breakIdx = null;
+    for (var q2 = i; q2 > i - ICHI_FRESH_BARS; q2--) {
+      if (q2 < 1 || tenkan[q2] === null || tenkan[q2 - 1] === null) continue;
+      if (s.c[q2 - 1] <= tenkan[q2 - 1] && s.c[q2] > tenkan[q2]) { breakIdx = q2; break; }
+    }
+    var breakAge = breakIdx === null ? null : i - breakIdx;
+    var hold = !!(tenkan[i] !== null && s.c[i] > tenkan[i]);
+    /* 돌파는 데드크로스 '이후' 봉이어야 한다(같은 봉 포함) */
+    var afterCross = !!(breakIdx !== null && crossIdx !== null && breakIdx >= crossIdx);
+    var B = !!(breakAge !== null && hold && afterCross);
+
+    var price = s.c[i];
+    var ext = tenkan[i] ? (price / tenkan[i] - 1.0) * 100.0 : null;
+    var gap = tenkan[i] ? (tenkan[i] - price) / tenkan[i] * 100.0 : null;
+    var X = !!(ext !== null && ext > ICHI_MAX_EXT);
+    var match = !!(D && B && !X);
+    var near = !!(D && !match && gap !== null && price < tenkan[i] && gap <= ICHI_NEAR_BELOW);
+
+    var atr = atrArr[i];
+    var vol = volumeSurge(s.v, s.t, i, interval, nowTs);
+    var out = {
+      strategy: "ichi_pullback", match: match, core: match,
+      cond: { D: D, B: B, S: hold, X: X },
+      price: price, prev_close: i >= 1 ? s.c[i - 1] : null,
+      tenkan: tenkan[i], kijun: kijun[i],
+      spanA: i >= ICHI_KIJUN ? spanARaw[i - ICHI_KIJUN] : null,
+      spanB: i >= ICHI_KIJUN ? spanBRaw[i - ICHI_KIJUN] : null,
+      dead_cross: dead, cross_age: crossAge, break_age: breakAge,
+      ext: ext, gap: gap, near: near,
+      atr: atr, atr_pct: (atr !== null && price) ? rnd(atr / price * 100.0, 4) : null,
+      vol_ratio: vol.ratio, vol_raw: vol.raw, vol_frac: vol.frac, vol_state: vol.state,
+      last_t: s.t[i], volume: s.v[i],
+      surge_blocked: false, surge_pct: rnd(barRangePct(s.h, s.l, s.c, i), 4),
+      plan: ichiPullbackPlan(price, kijun[i], atr)
+    };
+    if (seriesN > 0) {
+      var start = Math.max(0, n - seriesN);
+      out.series = {
+        t: s.t.slice(start), o: sliceRnd(s.o, start), h: sliceRnd(s.h, start),
+        l: sliceRnd(s.l, start), c: sliceRnd(s.c, start), v: sliceRnd(s.v, start, 6),
+        tenkan: sliceRnd(tenkan, start), kijun: sliceRnd(kijun, start),
+        spanA: nullSafeShift(spanARaw, start, n, ICHI_KIJUN),
+        spanB: nullSafeShift(spanBRaw, start, n, ICHI_KIJUN)
+      };
+      out.cross_idx = (crossIdx !== null && crossIdx >= start) ? crossIdx - start : null;
+      out.break_idx = (breakIdx !== null && breakIdx >= start) ? breakIdx - start : null;
+    }
+    return out;
+  }
+
   /* ------------------------------------------------------------- market */
   function getJSON(path, params, timeout) {
     var url = BASE + path;
@@ -1231,6 +1364,12 @@
       out.dante = rnd(item.dante); out.ext = rnd(item.ext, 4); out.fresh = item.fresh;
       out.breakout = !!item.breakout; out.hold = !!item.hold; out.above = !!item.above;
       out.plan = item.match ? item.plan : null;
+    } else if (item.strategy === "ichi_pullback") {
+      out.strategy = "ichi_pullback";
+      out.tenkan = rnd(item.tenkan); out.kijun = rnd(item.kijun);
+      out.dead_cross = !!item.dead_cross; out.cross_age = item.cross_age; out.break_age = item.break_age;
+      out.ext = rnd(item.ext, 4); out.gap = rnd(item.gap, 5); out.atr_pct = rnd(item.atr_pct, 4);
+      out.near = !!item.near; out.plan = item.plan;
     } else if (item.strategy === "overheat_short") {
       out.strategy = "overheat_short";
       out.rank_pct = rnd(item.rank_pct, 1); out.ret_1h = rnd(item.ret_1h, 4);
@@ -1252,7 +1391,7 @@
     var nowTs = Date.now() / 1000;
     var q = query || {};
     var strategy = q.strategy || "ichimoku_bb";
-    if (["ichimoku_bb", "bb_env", "ma_long", "ma_short", "gongguri", "dante", "overheat_short"].indexOf(strategy) < 0) strategy = "ichimoku_bb";
+    if (["ichimoku_bb", "bb_env", "ma_long", "ma_short", "gongguri", "dante", "overheat_short", "ichi_pullback"].indexOf(strategy) < 0) strategy = "ichimoku_bb";
     var interval = q.interval || "5m";
     if (INTERVALS.indexOf(interval) < 0) interval = "5m";
     if (strategy === "overheat_short") interval = "5m";
@@ -1331,6 +1470,10 @@
             var ed = compact(item, row);
             if (item.match) results.push([ed, row]);
             else if (item.near) near.push([Math.abs(item.ext || 99), ed]);
+          } else if (strategy === "ichi_pullback") {
+            var ep = compact(item, row);
+            if (item.match) results.push([ep, row]);
+            else if (item.near) near.push([Math.abs(item.gap || 99), ep]);
           } else if (strategy === "overheat_short") {
             var er = compact(item, row);
             if (item.match) results.push([er, row]);
@@ -1397,6 +1540,7 @@
     if (strategy === "gongguri") return analyzeGongguri(candles, seriesN, interval, nowTs);
     if (strategy === "dante") return analyzeDante(candles, seriesN, interval, nowTs);
     if (strategy === "overheat_short") return overheatShortItem(candles, null, null, null, seriesN, nowTs);
+    if (strategy === "ichi_pullback") return analyzeIchiPullback(candles, seriesN, interval, nowTs);
     return analyze(candles, seriesN, interval, nowTs);
   }
 
@@ -1445,7 +1589,7 @@
     var interval = q.interval || "5m";
     if (INTERVALS.indexOf(interval) < 0) interval = "5m";
     var strategy = q.strategy || "ichimoku_bb";
-    if (["ichimoku_bb", "bb_env", "ma_long", "ma_short", "gongguri", "dante", "overheat_short"].indexOf(strategy) < 0) strategy = "ichimoku_bb";
+    if (["ichimoku_bb", "bb_env", "ma_long", "ma_short", "gongguri", "dante", "overheat_short", "ichi_pullback"].indexOf(strategy) < 0) strategy = "ichimoku_bb";
     if (strategy === "overheat_short") interval = "5m";
     var envMode = q.env || ENV_DEFAULT;
     if (ENV_CHOICES.indexOf(envMode) < 0) envMode = ENV_DEFAULT;
@@ -1544,6 +1688,17 @@
           payload.hold_bars = item.hold_bars; payload.hold_hours = item.hold_hours;
           payload.missing = item.missing || []; payload.near = item.near; payload.plan = item.plan;
           payload.plan_rules = { stop_atr: R1_STOP_ATR, hold_bars: R1_HOLD_BARS, lev: R1_LEV, rank_pct: R1_RANK_PCT };
+        } else if (strategy === "ichi_pullback") {
+          payload.tenkan = rnd(item.tenkan); payload.kijun = rnd(item.kijun);
+          payload.spanA = rnd(item.spanA); payload.spanB = rnd(item.spanB);
+          payload.dead_cross = item.dead_cross; payload.cross_age = item.cross_age; payload.break_age = item.break_age;
+          payload.cross_idx = item.cross_idx; payload.break_idx = item.break_idx;
+          payload.ext = rnd(item.ext, 4); payload.gap = rnd(item.gap, 5);
+          payload.atr = rnd(item.atr); payload.atr_pct = rnd(item.atr_pct, 4);
+          payload.near = item.near; payload.plan = item.plan;
+          payload.plan_rules = { tight: PLAN_TIGHT, wide: ICHI_PLAN_CLAMP[1], clamp: ICHI_PLAN_CLAMP.slice(),
+            rr: RR_TARGETS.slice(), cross_look: ICHI_CROSS_LOOK, fresh_bars: ICHI_FRESH_BARS,
+            max_ext: ICHI_MAX_EXT, plan_atr: ICHI_PLAN_ATR };
         }
         return payload;
       });
@@ -1598,13 +1753,13 @@
   function apiLoad() {
     return Promise.resolve({
       intervals: INTERVALS.slice(), min_vols: MIN_VOLS.slice(),
-      strategies: ["ichimoku_bb", "bb_env", "ma_long", "ma_short", "gongguri", "dante", "overheat_short"],
+      strategies: ["ichimoku_bb", "bb_env", "ma_long", "ma_short", "gongguri", "dante", "overheat_short", "ichi_pullback"],
       strength_threshold: STRENGTH_THRESHOLD, env_modes: ENV_CHOICES.slice(), env_auto: ENV_AUTO,
       defaults: {
         strategy: "ichimoku_bb", interval: "5m", min_vol: 5000000,
         use_strength: false, use_ob: false, use_vol: true, hide_stock: true, env_mode: ENV_DEFAULT,
-        use_strength_by_strategy: { ichimoku_bb: false, bb_env: true, ma_long: false, ma_short: false, gongguri: false, dante: false, overheat_short: false },
-        use_vol_by_strategy: { ichimoku_bb: true, bb_env: false, ma_long: false, ma_short: false, gongguri: false, dante: false, overheat_short: false }
+        use_strength_by_strategy: { ichimoku_bb: false, bb_env: true, ma_long: false, ma_short: false, gongguri: false, dante: false, overheat_short: false, ichi_pullback: false },
+        use_vol_by_strategy: { ichimoku_bb: true, bb_env: false, ma_long: false, ma_short: false, gongguri: false, dante: false, overheat_short: false, ichi_pullback: false }
       },
       rules: { vol_mult: VOL_SURGE_MULT, fresh_bars: FRESH_BARS, max_ext_pct: MAX_EXT_PCT, i_tol: I_TOL,
         sl_mult: SL_MULT, surge_range_max: SURGE_RANGE_MAX, lev_loss_cap: LEV_LOSS_CAP,
@@ -1615,7 +1770,10 @@
         dante_period: DANTE_PERIOD, dante_mult: DANTE_MULT, dante_shift: DANTE_SHIFT, dante_future: DANTE_FUTURE,
         r1_lookback_bars: R1_LOOKBACK_BARS, r1_rank_pct: R1_RANK_PCT, r1_stop_atr: R1_STOP_ATR,
         r1_hold_bars: R1_HOLD_BARS, r1_lev: R1_LEV, r1_atr_period: R1_ATR_PERIOD, r1_ema: [R1_EMA_FAST, R1_EMA_SLOW],
-        r1_min_symbols: R1_MIN_SYMBOLS },
+        r1_min_symbols: R1_MIN_SYMBOLS,
+        ichi_tenkan: ICHI_TENKAN, ichi_kijun: ICHI_KIJUN, ichi_cross_look: ICHI_CROSS_LOOK,
+        ichi_fresh_bars: ICHI_FRESH_BARS, ichi_max_ext: ICHI_MAX_EXT, ichi_near_below: ICHI_NEAR_BELOW,
+        ichi_plan_atr: ICHI_PLAN_ATR, ichi_plan_clamp: ICHI_PLAN_CLAMP.slice() },
       limits: { max_universe: MAX_UNIVERSE }, cached: null
     });
   }
@@ -1653,6 +1811,7 @@
     analyzeGongguri: analyzeGongguri, analyzeDante: analyzeDante,
     overheatShortItem: overheatShortItem, overheatShortScan: overheatShortScan,
     overheatShortCandidates: overheatShortCandidates,
+    analyzeIchiPullback: analyzeIchiPullback, ichiPullbackPlan: ichiPullbackPlan,
     compact: compact, tradePlan: tradePlan, danteValues: danteValues,
     hourlyTrend: hourlyTrend, atr14: atr14, gongguriLines: gongguriLines,
     bollinger: bollinger, sma: sma, ema: ema, rnd: rnd,
