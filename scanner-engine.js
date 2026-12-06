@@ -10,7 +10,7 @@
   var INTERVAL_SEC = { "5m": 300, "15m": 900, "30m": 1800, "4h": 14400, "1d": 86400 };
   var MIN_VOLS = [1000000, 5000000, 10000000];
   var STRENGTH_THRESHOLD = { ichimoku_bb: 110.0, bb_env: 100.0, ma_long: 110.0, ma_short: 110.0,
-    gongguri: 100.0, dante: 100.0, overheat_short: 100.0, ichi_pullback: 100.0 };
+    gongguri: 100.0, dante: 100.0, overheat_short: 100.0, ichi_pullback: 100.0, supply_surge: 100.0, dish_short: 100.0, scalp_short: 100.0 };
   var MAX_UNIVERSE = 60;
   var MAX_METRIC_FETCH = 30;
   var WORKERS = 8;
@@ -103,6 +103,39 @@
   var ICHI_PLAN_ATR = 1.5;
   var ICHI_PLAN_CLAMP = [0.8, 3.0];
   var ICHI_CANDLES = 130;
+
+  /* --- 9. 수급 급증(supply_surge) — 5분 거래대금 급증 × 5분 체결강도 -----------------
+     진입 자리가 아니라 '지금 돈이 몰리는 종목'을 추리는 스크리너 (app.py 와 같은 값). */
+  var SUPPLY_LOOKBACK = 20;
+  var SUPPLY_RATIO_MIN = 1.8;
+  var SUPPLY_TRADE_MAX = 20;
+  var SUPPLY_MIN_RESULTS = 3;
+  var SUPPLY_FALLBACK_N = 8;
+  var SUPPLY_TRADE_WINDOW = 300;
+  var SUPPLY_TRADE_LIMIT = 1000;
+  var SUPPLY_TRADE_PAGES = 3;
+  var SUPPLY_SIDE_PCT = 100.0;
+  var SUPPLY_STRENGTH_CAP = 300.0;
+  var SUPPLY_STRENGTH_FLOOR = 30.0;
+
+  /* --- 9. 설거지 숏(15m 60선) / 10. 급등 TOP5 초단타 숏 ------------------------- */
+  var DISH_RISE72_MIN = 100.0;
+  var DISH_CHG24_MIN = 50.0;
+  var DISH_RISE24_MIN = 50.0;
+  var DISH_CRASH_MIN = 10.0;
+  var DISH_RANK_TOP = 5;
+  var DISH_MA_PERIOD = 60;
+  var DISH_CANDLES_5M = 130;
+  var DISH_CANDLES_15M = 120;
+  var DISH_CANDLES_1D = 40;
+  var SCALP_CHG24_MIN = 45.0;
+  var SCALP_RISE24_MIN = 50.0;
+  var SCALP_CRASH_MIN = 2.5;
+  var SCALP_RANK_TOP = 5;
+  var SCALP_MA_PERIOD = 10;
+
+  var ALL_STRATEGIES = ["ichimoku_bb", "bb_env", "ma_long", "ma_short", "gongguri", "dante",
+                        "overheat_short", "ichi_pullback", "supply_surge", "dish_short", "scalp_short"];
 
   var HTTP_TIMEOUT = 6000;
 
@@ -1186,6 +1219,216 @@
     return out;
   }
 
+  /* ------------------------------------------------------- 9. 수급 급증 */
+  function supplyCandleStats(candles, interval, nowTs) {
+    var sec = INTERVAL_SEC[interval || "5m"] || 300;
+    var now = (nowTs || Date.now() / 1000);
+    var rows = [];
+    (candles || []).forEach(function (c) { if (num(c.t) + sec <= now + 1) rows.push(c); });
+    if (rows.length < SUPPLY_LOOKBACK + 2) return null;
+    var sums = rows.map(function (c) { return num(c.sum); });
+    var closes = rows.map(function (c) { return num(c.c); });
+    var base = 0;
+    for (var i = sums.length - SUPPLY_LOOKBACK - 1; i < sums.length - 1; i++) base += sums[i];
+    base = base / SUPPLY_LOOKBACK;
+    if (base <= 0) return null;
+    var last = sums[sums.length - 1];
+    var prev = closes[closes.length - 2];
+    return {
+      surge: last / base, turnover: last, base: base,
+      chg: prev > 0 ? ((closes[closes.length - 1] / prev - 1.0) * 100.0) : 0.0,
+      price: closes[closes.length - 1], last_t: num(rows[rows.length - 1].t)
+    };
+  }
+
+  function supplyScore(surge, strength) {
+    if (surge === null || surge === undefined) return null;
+    var mult = 1.0;
+    if (strength !== null && strength !== undefined && strength > 0) {
+      mult = Math.min(Math.max(strength / 100.0, SUPPLY_STRENGTH_FLOOR / 100.0),
+                      SUPPLY_STRENGTH_CAP / 100.0);
+    }
+    return surge * mult;
+  }
+
+  /* 5분 체결강도 — 최근 5분 체결(1,000건씩 최대 3페이지) 매수/매도 체결량 비율.
+     limit=100 한 번은 1초 안팎 스냅샷이라 값이 요동쳐, 창을 채운 표본으로 계산한다. */
+  function fetchSupplyStrength(contract, nowTs) {
+    var now = nowTs || Date.now() / 1000;
+    var since = now - SUPPLY_TRADE_WINDOW;
+    var to = now;
+    var got = [];
+    function page(n) {
+      if (n >= SUPPLY_TRADE_PAGES) return Promise.resolve(got);
+      return getJSON("/trades", { contract: contract, from: Math.floor(since),
+                                  to: Math.floor(to), limit: SUPPLY_TRADE_LIMIT }, 5000)
+        .then(function (trades) {
+          if (!Array.isArray(trades) || !trades.length) return got;
+          got = got.concat(trades);
+          var oldest = null;
+          trades.forEach(function (t) {
+            var v = num(t.create_time_ms) || (num(t.create_time) * 1000);
+            if (oldest === null || v < oldest) oldest = v;
+          });
+          if (oldest === null || oldest / 1000 <= since + 0.5) return got;
+          to = oldest / 1000 - 0.001;
+          return page(n + 1);
+        });
+    }
+    return page(0).then(function (all) {
+      if (!all.length) return null;
+      return strengthOf(all);
+    });
+  }
+
+  function analyzeSupply(candles, seriesN, nowTs) {
+    var st = supplyCandleStats(candles, "5m", nowTs);
+    if (!st) return null;
+    var base = (seriesN > 0) ? analyze(candles, seriesN, "5m", nowTs) : null;
+    var out = base ? Object.assign({}, base) : {};
+    out.strategy = "supply_surge";
+    out.match = st.surge >= SUPPLY_RATIO_MIN;
+    out.core = out.match;
+    out.cond = { S: out.match, B: false, A: false };
+    out.price = st.price;
+    out.surge = st.surge;
+    out.turnover_5m = st.turnover;
+    out.base_5m = st.base;
+    out.chg5m = st.chg;
+    out.strength = null;
+    out.sup_score = supplyScore(st.surge, null);
+    out.last_t = st.last_t;
+    out.vol_ratio = null;
+    out.vol_state = null;
+    out.surge_blocked = false;
+    out.surge_pct = null;
+    out.plan = null;
+    return out;
+  }
+
+  /* ---------------------------------------- 9·10. 설거지 숏 / TOP5 초단타 숏 */
+  function candleChgPct(candles) {
+    if (!candles || candles.length < 2) return null;
+    var prev = num(candles[candles.length - 2].c);
+    var cur = num(candles[candles.length - 1].c);
+    return prev > 0 ? ((cur / prev - 1.0) * 100.0) : null;
+  }
+
+  function maOf(candles, period) {
+    var closes = (candles || []).map(function (c) { return num(c.c); });
+    if (closes.length < period) return null;
+    var sum = 0;
+    for (var i = closes.length - period; i < closes.length; i++) sum += closes[i];
+    return sum / period;
+  }
+
+  function maBreak(candles, period) {
+    var closes = (candles || []).map(function (c) { return num(c.c); });
+    if (closes.length < period + 1) return null;
+    var curMa = 0, prevMa = 0;
+    for (var i = closes.length - period; i < closes.length; i++) curMa += closes[i];
+    for (var j = closes.length - period - 1; j < closes.length - 1; j++) prevMa += closes[j];
+    curMa = curMa / period; prevMa = prevMa / period;
+    var cur = closes[closes.length - 1], prev = closes[closes.length - 2];
+    return {
+      ma: curMa, prev_ma: prevMa, prev: prev, cur: cur,
+      broke: !!(prev >= prevMa && cur < curMa),
+      gap: curMa > 0 ? ((cur / curMa - 1.0) * 100.0) : null
+    };
+  }
+
+  function dailyPumpStats(candles1d) {
+    if (!candles1d || candles1d.length < 5) return null;
+    var highs = candles1d.map(function (c) { return num(c.h); });
+    var closes = candles1d.map(function (c) { return num(c.c); });
+    var base = closes[closes.length - 4];
+    var high72 = Math.max(highs[highs.length - 3], highs[highs.length - 2], highs[highs.length - 1]);
+    var rise72 = base > 0 ? ((high72 / base - 1.0) * 100.0) : null;
+    var chg3d = closes[closes.length - 4] > 0 ? ((closes[closes.length - 1] / closes[closes.length - 4] - 1.0) * 100.0) : null;
+    var ma2 = maOf(candles1d, 2), ma7 = maOf(candles1d, 7), ma15 = maOf(candles1d, 15);
+    return {
+      rise72: rise72, chg3d: chg3d, ma2: ma2, ma7: ma7, ma15: ma15,
+      align: !!(ma2 !== null && ma7 !== null && ma15 !== null && ma2 > ma7 && ma7 > ma15),
+      high72: high72, base: base
+    };
+  }
+
+  function analyzeDish(c5, c15, c1d, row) {
+    if (!c5 || c5.length < 10) return null;
+    var pump = dailyPumpStats(c1d);
+    if (!pump) return null;
+    var chg5 = candleChgPct(c5);
+    var chg24 = num((row || {}).change);
+    var high24 = num((row || {}).high24), low24 = num((row || {}).low24);
+    var rise24 = low24 > 0 ? ((high24 / low24 - 1.0) * 100.0) : null;
+    var S1 = !!(pump.rise72 !== null && pump.rise72 >= DISH_RISE72_MIN && pump.align
+                && chg5 !== null && chg5 <= -DISH_CRASH_MIN);
+    var S3 = !!(rise24 !== null && rise24 >= DISH_RISE24_MIN && chg5 !== null && chg5 <= -DISH_CRASH_MIN);
+    var mb = c15 ? maBreak(c15, DISH_MA_PERIOD) : null;
+    return {
+      strategy: "dish_short",
+      price: num(c5[c5.length - 1].c),
+      cond: { S1: S1, S2: false, S3: S3, S4: !!(mb && mb.broke) },
+      match: false,
+      rise72: pump.rise72, chg3d: pump.chg3d, chg24: chg24, rise24: rise24,
+      chg5m: chg5, align: pump.align,
+      ma2: pump.ma2, ma7: pump.ma7, ma15: pump.ma15,
+      ma60: mb ? mb.ma : null, gap_ma60: mb ? mb.gap : null,
+      rank3d: null, rank3d_pct: null,
+      vol_ratio: null, vol_state: null, surge_blocked: false, surge_pct: null,
+      plan: null
+    };
+  }
+
+  function analyzeScalp(c5, row) {
+    if (!c5 || c5.length < 20) return null;
+    var chg5 = candleChgPct(c5);
+    var chg24 = num((row || {}).change);
+    var high24 = num((row || {}).high24), low24 = num((row || {}).low24);
+    var rise24 = low24 > 0 ? ((high24 / low24 - 1.0) * 100.0) : null;
+    var S3 = !!(rise24 !== null && rise24 >= SCALP_RISE24_MIN && chg5 !== null && chg5 <= -SCALP_CRASH_MIN);
+    var mb = maBreak(c5, SCALP_MA_PERIOD);
+    return {
+      strategy: "scalp_short",
+      price: num(c5[c5.length - 1].c),
+      cond: { S2: false, S3: S3, S4: !!(mb && mb.broke) },
+      match: false,
+      chg24: chg24, rise24: rise24, chg5m: chg5,
+      ma10: mb ? mb.ma : null, gap_ma10: mb ? mb.gap : null,
+      rank24: null, rank24_pct: null,
+      vol_ratio: null, vol_state: null, surge_blocked: false, surge_pct: null,
+      plan: null
+    };
+  }
+
+  function tickerRow(tickers, contract) {
+    var out = { contract: contract, volume: 0, change: 0, high24: 0, low24: 0, last: 0 };
+    (tickers || []).forEach(function (t) {
+      if (t.contract === contract) {
+        out.volume = num(t.volume_24h_quote);
+        out.change = num(t.change_percentage);
+        out.high24 = num(t.high_24h);
+        out.low24 = num(t.low_24h);
+        out.last = num(t.last);
+      }
+    });
+    return out;
+  }
+
+  function seriesHead(candles, n) {
+    n = n || 80;
+    var start = Math.max(0, candles.length - n);
+    var rows = candles.slice(start);
+    return {
+      t: rows.map(function (c) { return num(c.t); }),
+      o: rows.map(function (c) { return rnd(num(c.o)); }),
+      h: rows.map(function (c) { return rnd(num(c.h)); }),
+      l: rows.map(function (c) { return rnd(num(c.l)); }),
+      c: rows.map(function (c) { return rnd(num(c.c)); }),
+      v: rows.map(function (c) { return rnd(num(c.v), 6); })
+    };
+  }
+
   /* ------------------------------------------------------------- market */
   function getJSON(path, params, timeout) {
     var url = BASE + path;
@@ -1283,8 +1526,9 @@
       if (now - CANDLE_CACHE[k].at > 180000) delete CANDLE_CACHE[k];
     });
   }
-  function fetchCandles(contract, interval, limit) {
+  function fetchCandles(contract, interval, limit, minLen) {
     limit = limit || 130;
+    minLen = minLen || 60;
     var key = contract + "|" + interval;
     var now = Date.now();
     var hit = CANDLE_CACHE[key];
@@ -1293,7 +1537,7 @@
     }
     return getJSON("/candlesticks", { contract: contract, interval: interval, limit: limit }, 12000)
       .then(function (data) {
-        if (!Array.isArray(data) || data.length < 60) return null;
+        if (!Array.isArray(data) || data.length < minLen) return null;
         CANDLE_CACHE[key] = { limit: limit, at: Date.now(), data: data };
         pruneCandles(Date.now());
         return data;
@@ -1370,6 +1614,31 @@
       out.dead_cross = !!item.dead_cross; out.cross_age = item.cross_age; out.break_age = item.break_age;
       out.ext = rnd(item.ext, 4); out.gap = rnd(item.gap, 5); out.atr_pct = rnd(item.atr_pct, 4);
       out.near = !!item.near; out.plan = item.plan;
+    } else if (item.strategy === "dish_short") {
+      out.strategy = "dish_short";
+      out.rise72 = rnd(item.rise72, 3); out.chg3d = rnd(item.chg3d, 3);
+      out.chg24 = rnd(item.chg24, 3); out.rise24 = rnd(item.rise24, 3);
+      out.chg5m = rnd(item.chg5m, 3); out.align = !!item.align;
+      out.ma2 = rnd(item.ma2); out.ma7 = rnd(item.ma7); out.ma15 = rnd(item.ma15);
+      out.ma60 = rnd(item.ma60); out.gap_ma60 = rnd(item.gap_ma60, 4);
+      out.rank3d = item.rank3d; out.rank3d_pct = item.rank3d_pct;
+      out.plan = null;
+    } else if (item.strategy === "scalp_short") {
+      out.strategy = "scalp_short";
+      out.chg24 = rnd(item.chg24, 3); out.rise24 = rnd(item.rise24, 3);
+      out.chg5m = rnd(item.chg5m, 3);
+      out.ma10 = rnd(item.ma10); out.gap_ma10 = rnd(item.gap_ma10, 4);
+      out.rank24 = item.rank24; out.rank24_pct = item.rank24_pct;
+      out.plan = null;
+    } else if (item.strategy === "supply_surge") {
+      out.strategy = "supply_surge";
+      out.strength = (item.strength !== null && item.strength !== undefined) ? rnd(item.strength, 6) : null;
+      out.surge = rnd(item.surge, 3); out.sup_score = rnd(item.sup_score, 3);
+      out.turnover_5m = rnd(item.turnover_5m); out.base_5m = rnd(item.base_5m);
+      out.chg5m = rnd(item.chg5m, 3);
+      out.side = (item.strength !== null && item.strength !== undefined && item.strength >= SUPPLY_SIDE_PCT)
+        ? "buy" : ((item.strength !== null && item.strength !== undefined) ? "sell" : "flat");
+      out.plan = null;
     } else if (item.strategy === "overheat_short") {
       out.strategy = "overheat_short";
       out.rank_pct = rnd(item.rank_pct, 1); out.ret_1h = rnd(item.ret_1h, 4);
@@ -1386,15 +1655,133 @@
   }
 
   /* --------------------------------------------------------------- api/scan */
+  function scanDish(uni, rows, nowTs, t0, minVol, hideStock, useStrength, useOb, useVol, threshold) {
+    var deadline = t0 + 30000;
+    var fetched = [];
+    return pool(rows, WORKERS, function (row) {
+      if (Date.now() > deadline) return null;
+      return fetchCandles(row.contract, "5m", DISH_CANDLES_5M).then(function (c5) {
+        if (!c5) return null;
+        return fetchCandles(row.contract, "1d", DISH_CANDLES_1D, 6).then(function (c1) {
+          return { row: row, c5: c5, c1: c1 };
+        });
+      });
+    }).then(function (res) {
+      res.forEach(function (x) { if (x) fetched.push(x); });
+      var items = [];
+      fetched.forEach(function (x) {
+        var it = analyzeDish(x.c5, null, x.c1, x.row);
+        if (!it) return;
+        it.spark = x.c5.slice(-24).map(function (c) { return rnd(num(c.c), 6); });
+        items.push({ item: it, row: x.row });
+      });
+      var ordered = items.slice().sort(function (a, b) { return (b.item.chg3d || -1e9) - (a.item.chg3d || -1e9); });
+      var total = Math.max(1, ordered.length);
+      var top = {};
+      ordered.forEach(function (p, i) {
+        p.item.rank3d = i + 1;
+        p.item.rank3d_pct = rnd((1.0 - (i + 1) / total) * 100.0, 1);
+        if (i < DISH_RANK_TOP) top[p.row.contract] = 1;
+      });
+      var cands = [];
+      items.forEach(function (p) {
+        p.item.cond.S2 = !!(top[p.row.contract] && p.item.chg24 >= DISH_CHG24_MIN);
+        if (p.item.cond.S1 || p.item.cond.S2 || p.item.cond.S3) cands.push(p);
+      });
+      return pool(cands, 8, function (p) {
+        return fetchCandles(p.row.contract, "15m", DISH_CANDLES_15M).then(function (c15) {
+          return { p: p, c15: c15 };
+        });
+      }).then(function (ms) {
+        ms.forEach(function (x) {
+          if (!x) return;
+          var mb = x.c15 ? maBreak(x.c15, DISH_MA_PERIOD) : null;
+          x.p.item.ma60 = mb ? mb.ma : null;
+          x.p.item.gap_ma60 = mb ? mb.gap : null;
+          x.p.item.cond.S4 = !!(mb && mb.broke);
+          x.p.item.match = !!((x.p.item.cond.S1 || x.p.item.cond.S2 || x.p.item.cond.S3) && x.p.item.cond.S4);
+        });
+        var results = [], near = [];
+        cands.forEach(function (p) {
+          var e = compact(p.item, p.row);
+          if (p.item.match) results.push([e, p.row]);
+          else near.push([p.item.chg3d === null || p.item.chg3d === undefined ? -1e9 : p.item.chg3d, e]);
+        });
+        results.sort(function (a, b) { return (b[0].chg3d || 0) - (a[0].chg3d || 0); });
+        near.sort(function (a, b) { return b[0] - a[0]; });
+        return {
+          ok: true, strategy: "dish_short", interval: "15m", interval_forced: true, min_vol: minVol,
+          env_mode: ENV_DEFAULT, env_pct: null,
+          use_strength: useStrength, strength_threshold: threshold, use_ob: useOb,
+          use_vol: useVol, hide_stock: hideStock,
+          scanned_at: Math.floor(nowTs), scan_ms: Date.now() - t0,
+          universe: uni.matched, checked: rows.length, analyzed: items.length,
+          stock_count: uni.stocks, filtered_out: 0, surge_blocked: 0, metrics_done: false,
+          results: results.map(function (x) { return x[0]; }),
+          near: near.slice(0, 6).map(function (x) { return x[1]; })
+        };
+      });
+    });
+  }
+
+  function scanScalp(uni, rows, nowTs, t0, minVol, hideStock, useStrength, useOb, useVol, threshold) {
+    var deadline = t0 + 30000;
+    var fetched = [];
+    return pool(rows, WORKERS, function (row) {
+      if (Date.now() > deadline) return null;
+      return fetchCandles(row.contract, "5m", DISH_CANDLES_5M).then(function (c5) {
+        return c5 ? { row: row, c5: c5 } : null;
+      });
+    }).then(function (res) {
+      res.forEach(function (x) { if (x) fetched.push(x); });
+      var items = [];
+      fetched.forEach(function (x) {
+        var it = analyzeScalp(x.c5, x.row);
+        if (!it) return;
+        it.spark = x.c5.slice(-24).map(function (c) { return rnd(num(c.c), 6); });
+        items.push({ item: it, row: x.row });
+      });
+      var ordered = items.slice().sort(function (a, b) { return (b.item.chg24 || -1e9) - (a.item.chg24 || -1e9); });
+      var total = Math.max(1, ordered.length);
+      var top = {};
+      ordered.forEach(function (p, i) {
+        p.item.rank24 = i + 1;
+        p.item.rank24_pct = rnd((1.0 - (i + 1) / total) * 100.0, 1);
+        if (i < SCALP_RANK_TOP) top[p.row.contract] = 1;
+      });
+      var results = [], near = [];
+      items.forEach(function (p) {
+        p.item.cond.S2 = !!(top[p.row.contract] && p.item.chg24 >= SCALP_CHG24_MIN);
+        p.item.match = !!(p.item.cond.S2 && (p.item.cond.S3 || p.item.cond.S4));
+        var e = compact(p.item, p.row);
+        if (p.item.match) results.push([e, p.row]);
+        else if (p.item.cond.S2) near.push([p.item.chg24 === null ? -1e9 : p.item.chg24, e]);
+      });
+      results.sort(function (a, b) { return (b[0].chg24 || 0) - (a[0].chg24 || 0); });
+      near.sort(function (a, b) { return b[0] - a[0]; });
+      return {
+        ok: true, strategy: "scalp_short", interval: "5m", interval_forced: true, min_vol: minVol,
+        env_mode: ENV_DEFAULT, env_pct: null,
+        use_strength: useStrength, strength_threshold: threshold, use_ob: useOb,
+        use_vol: useVol, hide_stock: hideStock,
+        scanned_at: Math.floor(nowTs), scan_ms: Date.now() - t0,
+        universe: uni.matched, checked: rows.length, analyzed: items.length,
+        stock_count: uni.stocks, filtered_out: 0, surge_blocked: 0, metrics_done: false,
+        results: results.map(function (x) { return x[0]; }),
+        near: near.slice(0, 6).map(function (x) { return x[1]; })
+      };
+    });
+  }
+
   function apiScan(query) {
     var t0 = Date.now();
     var nowTs = Date.now() / 1000;
     var q = query || {};
     var strategy = q.strategy || "ichimoku_bb";
-    if (["ichimoku_bb", "bb_env", "ma_long", "ma_short", "gongguri", "dante", "overheat_short", "ichi_pullback"].indexOf(strategy) < 0) strategy = "ichimoku_bb";
+    if (ALL_STRATEGIES.indexOf(strategy) < 0) strategy = "ichimoku_bb";
     var interval = q.interval || "5m";
     if (INTERVALS.indexOf(interval) < 0) interval = "5m";
-    if (strategy === "overheat_short") interval = "5m";
+    if (strategy === "overheat_short" || strategy === "supply_surge" || strategy === "scalp_short") interval = "5m";
     var minVol = Math.max(0, parseInt(num(q.min_vol, 5000000), 10));
     var envMode = q.env || ENV_DEFAULT;
     if (ENV_CHOICES.indexOf(envMode) < 0) envMode = ENV_DEFAULT;
@@ -1413,10 +1800,16 @@
         return {
           ok: true, strategy: strategy, interval: interval, min_vol: minVol, env_mode: envMode,
           env_pct: rnd(envPct, 4), use_strength: useStrength, use_ob: useOb, use_vol: useVol,
-          hide_stock: hideStock, interval_forced: (strategy === "overheat_short"),
+          hide_stock: hideStock, interval_forced: (strategy === "overheat_short" || strategy === "supply_surge"),
           scanned_at: Math.floor(nowTs), scan_ms: Date.now() - t0,
           universe: 0, analyzed: 0, stock_count: uni.stocks, results: [], near: []
         };
+      }
+      if (strategy === "dish_short") {
+        return scanDish(uni, rows, nowTs, t0, minVol, hideStock, useStrength, useOb, useVol, threshold);
+      }
+      if (strategy === "scalp_short") {
+        return scanScalp(uni, rows, nowTs, t0, minVol, hideStock, useStrength, useOb, useVol, threshold);
       }
       var limit = (strategy === "overheat_short") ? R1_CANDLES :
         ((strategy === "ma_long" || strategy === "ma_short") ? MA_CANDLES :
@@ -1451,82 +1844,124 @@
           });
         }
 
-        var results = [], near = [];
-        var surgeBlockedN = analyzed.filter(function (x) { return x.item.surge_blocked; }).length;
-        analyzed.forEach(function (pair) {
-          var item = pair.item, row = pair.row;
-          if (strategy === "bb_env") {
-            if (item.core) results.push([compact(item, row), row]);
-            else if (item.near) near.push([item.max_gap, compact(item, row)]);
-          } else if (strategy === "ma_long" || strategy === "ma_short") {
-            var e = compact(item, row);
-            if (item.match) results.push([e, row]);
-            else if (item.near) near.push([Math.abs(item.near_gap || 99), e]);
-          } else if (strategy === "gongguri") {
-            var eg = compact(item, row);
-            if (item.match) results.push([eg, row]);
-            else if (item.near) near.push([Math.abs(item.ext || 99), eg]);
-          } else if (strategy === "dante") {
-            var ed = compact(item, row);
-            if (item.match) results.push([ed, row]);
-            else if (item.near) near.push([Math.abs(item.ext || 99), ed]);
-          } else if (strategy === "ichi_pullback") {
-            var ep = compact(item, row);
-            if (item.match) results.push([ep, row]);
-            else if (item.near) near.push([Math.abs(item.gap || 99), ep]);
-          } else if (strategy === "overheat_short") {
-            var er = compact(item, row);
-            if (item.match) results.push([er, row]);
-            else if (item.near) near.push([-(item.rank_pct || 0), er]);
-          } else {
-            var ei = compact(item, row);
-            if (item.match) results.push([ei, row]);
-            else if ((item.cond.A || item.cond.B) && item.cond.K && !item.surge_blocked) {
-              near.push([Math.abs(item.bb40_gap || 99), ei]);
+        /* 수급 급증: 거래대금 급증 상위 종목에만 5분 체결강도를 붙인다(429·속도 보호). */
+        function withStrength() {
+          if (strategy !== "supply_surge" || !analyzed.length) return Promise.resolve(buildResults(analyzed));
+          analyzed.sort(function (a, b) { return (b.item.surge || 0) - (a.item.surge || 0); });
+          analyzed = analyzed.slice(0, SUPPLY_TRADE_MAX);
+          return pool(analyzed, 5, function (pair) {
+            return fetchSupplyStrength(pair.row.contract, nowTs).then(function (st) {
+              return { pair: pair, st: st };
+            });
+          }).then(function (ms) {
+            ms.forEach(function (x) {
+              if (!x || !x.pair) return;
+              x.pair.item.strength = x.st;
+              x.pair.item.sup_score = supplyScore(x.pair.item.surge, x.st);
+              x.pair.item.cond.B = !!(x.st !== null && x.st !== undefined && x.st >= SUPPLY_SIDE_PCT);
+              x.pair.item.cond.A = !!(x.st !== null && x.st !== undefined && x.st < SUPPLY_SIDE_PCT);
+            });
+            return buildResults(analyzed);
+          });
+        }
+
+        function buildResults(list) {
+          var results = [], near = [];
+          var surgeBlockedN = list.filter(function (x) { return x.item.surge_blocked; }).length;
+          list.forEach(function (pair) {
+            var item = pair.item, row = pair.row;
+            if (strategy === "bb_env") {
+              if (item.core) results.push([compact(item, row), row]);
+              else if (item.near) near.push([item.max_gap, compact(item, row)]);
+            } else if (strategy === "ma_long" || strategy === "ma_short") {
+              var e = compact(item, row);
+              if (item.match) results.push([e, row]);
+              else if (item.near) near.push([Math.abs(item.near_gap || 99), e]);
+            } else if (strategy === "gongguri") {
+              var eg = compact(item, row);
+              if (item.match) results.push([eg, row]);
+              else if (item.near) near.push([Math.abs(item.ext || 99), eg]);
+            } else if (strategy === "dante") {
+              var ed = compact(item, row);
+              if (item.match) results.push([ed, row]);
+              else if (item.near) near.push([Math.abs(item.ext || 99), ed]);
+            } else if (strategy === "ichi_pullback") {
+              var ep = compact(item, row);
+              if (item.match) results.push([ep, row]);
+              else if (item.near) near.push([Math.abs(item.gap || 99), ep]);
+            } else if (strategy === "overheat_short") {
+              var er = compact(item, row);
+              if (item.match) results.push([er, row]);
+              else if (item.near) near.push([-(item.rank_pct || 0), er]);
+            } else if (strategy === "supply_surge") {
+              var es = compact(item, row);
+              if (item.match) results.push([es, row]);
+              else near.push([-(item.surge || 0), es]);
+            } else {
+              var ei = compact(item, row);
+              if (item.match) results.push([ei, row]);
+              else if ((item.cond.A || item.cond.B) && item.cond.K && !item.surge_blocked) {
+                near.push([Math.abs(item.bb40_gap || 99), ei]);
+              }
             }
+          });
+          if (strategy === "supply_surge") {
+            results.sort(function (a, b) { return (b[0].sup_score || 0) - (a[0].sup_score || 0); });
+            /* 1.8배 통과가 3개 미만이면 빈 화면 대신 상위 급증 종목을 보여준다 */
+            if (results.length < SUPPLY_MIN_RESULTS && list.length) {
+              results = list.slice(0, SUPPLY_FALLBACK_N).map(function (p) { return [compact(p.item, p.row), p.row]; });
+              var keep = {};
+              results.forEach(function (p) { keep[p[0].contract] = 1; });
+              near = near.filter(function (n) { return !keep[n[1].contract]; });
+            }
+          } else {
+            results.sort(function (a, b) { return b[1].volume - a[1].volume; });
           }
-        });
-        results.sort(function (a, b) { return b[1].volume - a[1].volume; });
-        near.sort(function (a, b) { return a[0] - b[0]; });
-        var nearEntries = near.slice(0, 6).map(function (n) { return n[1]; });
+          near.sort(function (a, b) { return a[0] - b[0]; });
+          var nearEntries = near.slice(0, 6).map(function (n) { return n[1]; });
 
-        var metricTargets = results.map(function (x) { return x[0]; }).concat(nearEntries).slice(0, MAX_METRIC_FETCH);
-        var metricsDone = !!(metricTargets.length && strategy !== "overheat_short");
-        if (!metricsDone) {
-          return finish();
-        }
-        return pool(metricTargets, 6, function (entry) {
-          return fetchMetrics(entry.contract).then(function (m) { return { entry: entry, m: m }; });
-        }).then(function (ms) {
-          ms.forEach(function (x) {
-            if (!x) return;
-            x.entry.strength = x.m.strength !== null && x.m.strength !== undefined ? rnd(x.m.strength, 6) : null;
-            x.entry.ob = x.m.ob !== null && x.m.ob !== undefined ? rnd(x.m.ob, 6) : null;
+          var metricTargets = results.map(function (x) { return x[0]; }).concat(nearEntries).slice(0, MAX_METRIC_FETCH);
+          var metricsDone = !!(metricTargets.length && strategy !== "overheat_short" && strategy !== "supply_surge");
+          var strengthReady = metricsDone || (strategy === "supply_surge" && list.length > 0);
+          if (!metricsDone) {
+            return finish();
+          }
+          return pool(metricTargets, 6, function (entry) {
+            return fetchMetrics(entry.contract).then(function (m) { return { entry: entry, m: m }; });
+          }).then(function (ms) {
+            ms.forEach(function (x) {
+              if (!x) return;
+              x.entry.strength = x.m.strength !== null && x.m.strength !== undefined ? rnd(x.m.strength, 6) : null;
+              x.entry.ob = x.m.ob !== null && x.m.ob !== undefined ? rnd(x.m.ob, 6) : null;
+            });
+            return finish();
           });
-          return finish();
-        });
 
-        function finish() {
-          var filteredOut = 0, final = [];
-          results.forEach(function (pair) {
-            var entry = pair[0];
-            if (useStrength && metricsDone && (entry.strength === null || entry.strength < threshold)) { filteredOut++; return; }
-            if (useOb && metricsDone && (entry.ob === null || entry.ob < 150)) { filteredOut++; return; }
-            if (useVol && entry.vol_state === "low") { filteredOut++; return; }
-            final.push(entry);
-          });
-          return {
-            ok: true, strategy: strategy, interval: interval,
-            interval_forced: (strategy === "overheat_short"), min_vol: minVol,
-            env_mode: envMode, env_pct: rnd(envPct, 4),
-            use_strength: useStrength, strength_threshold: threshold, use_ob: useOb,
-            use_vol: useVol, hide_stock: hideStock,
-            scanned_at: Math.floor(nowTs), scan_ms: Date.now() - t0,
-            universe: uni.matched, checked: rows.length, analyzed: analyzed.length,
-            stock_count: uni.stocks, filtered_out: filteredOut, surge_blocked: surgeBlockedN,
-            metrics_done: metricsDone, results: final, near: nearEntries
-          };
+          function finish() {
+            var filteredOut = 0, final = [];
+            results.forEach(function (pair) {
+              var entry = pair[0];
+              if (useStrength && strengthReady && (entry.strength === null || entry.strength < threshold)) { filteredOut++; return; }
+              if (useOb && metricsDone && (entry.ob === null || entry.ob < 150)) { filteredOut++; return; }
+              if (useVol && entry.vol_state === "low") { filteredOut++; return; }
+              final.push(entry);
+            });
+            return {
+              ok: true, strategy: strategy, interval: interval,
+              interval_forced: (strategy === "overheat_short" || strategy === "supply_surge"), min_vol: minVol,
+              env_mode: envMode, env_pct: rnd(envPct, 4),
+              use_strength: useStrength, strength_threshold: threshold, use_ob: useOb,
+              use_vol: useVol, hide_stock: hideStock,
+              scanned_at: Math.floor(nowTs), scan_ms: Date.now() - t0,
+              universe: uni.matched, checked: rows.length, analyzed: list.length,
+              stock_count: uni.stocks, filtered_out: filteredOut, surge_blocked: surgeBlockedN,
+              metrics_done: strengthReady, results: final, near: nearEntries,
+              supply_ratio_min: SUPPLY_RATIO_MIN, supply_side_pct: SUPPLY_SIDE_PCT
+            };
+          }
         }
+
+        return withStrength();
       });
     }).catch(function (e) {
       return { ok: false, error: "시세 조회 실패: " + (e && e.message ? e.message : e) };
@@ -1541,6 +1976,7 @@
     if (strategy === "dante") return analyzeDante(candles, seriesN, interval, nowTs);
     if (strategy === "overheat_short") return overheatShortItem(candles, null, null, null, seriesN, nowTs);
     if (strategy === "ichi_pullback") return analyzeIchiPullback(candles, seriesN, interval, nowTs);
+    if (strategy === "supply_surge") return analyzeSupply(candles, seriesN, nowTs);
     return analyze(candles, seriesN, interval, nowTs);
   }
 
@@ -1589,118 +2025,189 @@
     var interval = q.interval || "5m";
     if (INTERVALS.indexOf(interval) < 0) interval = "5m";
     var strategy = q.strategy || "ichimoku_bb";
-    if (["ichimoku_bb", "bb_env", "ma_long", "ma_short", "gongguri", "dante", "overheat_short", "ichi_pullback"].indexOf(strategy) < 0) strategy = "ichimoku_bb";
-    if (strategy === "overheat_short") interval = "5m";
+    if (ALL_STRATEGIES.indexOf(strategy) < 0) strategy = "ichimoku_bb";
+    if (strategy === "dish_short") interval = "15m";
+    else if (strategy === "overheat_short" || strategy === "supply_surge" || strategy === "scalp_short") interval = "5m";
     var envMode = q.env || ENV_DEFAULT;
     if (ENV_CHOICES.indexOf(envMode) < 0) envMode = ENV_DEFAULT;
     /* 모든 전략 차트에 7이평(MA480까지)을 같이 그리므로 600봉을 받는다(app.py 와 동일). */
     var limit = (strategy === "overheat_short") ? R1_CANDLES : CHART_CANDLES;
+    var rank3d = (q.rank3d !== undefined && q.rank3d !== null && q.rank3d !== "" && q.rank3d !== "null") ? parseInt(num(q.rank3d), 10) : null;
+    var rank24 = (q.rank24 !== undefined && q.rank24 !== null && q.rank24 !== "" && q.rank24 !== "null") ? parseInt(num(q.rank24), 10) : null;
+    var needTicker = (strategy === "dish_short" || strategy === "scalp_short");
+    var preTickers = needTicker ? getJSON("/tickers", null, 6000) : Promise.resolve(null);
 
-    return fetchCandles(contract, interval, limit).then(function (candles) {
-      if (!candles) return { ok: false, error: "‘" + symbolOf(contract) + "’ 종목의 캔들을 받지 못했어요. Gate.io USDT 무기한 선물 티커가 맞는지 확인해 주세요." };
-      var item;
-      if (strategy === "overheat_short") {
-        var rankPct = (q.rank !== undefined && q.rank !== null && q.rank !== "" && q.rank !== "null") ? num(q.rank) : null;
-        var ret1h = (q.ret1h !== undefined && q.ret1h !== null && q.ret1h !== "" && q.ret1h !== "null") ? num(q.ret1h) : null;
-        item = overheatShortItem(candles, rankPct, ret1h, null, 80, undefined);
-      } else {
-        item = analyzeFor(strategy, candles, interval, envMode, undefined, 80);
-      }
-      if (!item) return { ok: false, error: "지표 계산에 필요한 봉이 부족합니다" };
+    return preTickers.then(function (pre) {
+      return fetchCandles(contract, interval, limit).then(function (candles) {
+        if (!candles) return { ok: false, error: "‘" + symbolOf(contract) + "’ 종목의 캔들을 받지 못했어요. Gate.io USDT 무기한 선물 티커가 맞는지 확인해 주세요." };
+        var row = pre ? tickerRow(pre, contract) : null;
 
-      return Promise.all([
-        getJSON("/tickers", null, 6000),
-        getJSON("/trades", { contract: contract, limit: 100 }, 5000)
-      ]).then(function (res) {
-        var change = null;
-        (res[0] || []).forEach(function (row) {
-          if (row.contract === contract) change = num(row.change_percentage);
-        });
-        var strength = strengthOf(res[1]);
-
-        augmentCommonSeries(item.series, candles);
-
-        var payload = {
-          ok: true, contract: contract, symbol: symbolOf(contract), interval: interval,
-          strategy: strategy, env_mode: envMode,
-          env_pct: rnd((envPctOf(interval, envMode) - 1.0) * 100.0, 4),
-          change: change !== null ? rnd(change, 6) : null,
-          cond: item.cond, match: item.match, price: rnd(item.price),
-          strength: strength !== null ? rnd(strength, 6) : null,
-          strength_threshold: STRENGTH_THRESHOLD[strategy],
-          vol_ratio: rnd(item.vol_ratio, 4), vol_state: item.vol_state,
-          plan: item.plan,
-          plan_rules: { tight: GG_PLAN_TIGHT, wide: GG_PLAN_WIDE, clamp: GG_PLAN_CLAMP.slice(), rr: GG_RR.slice() },
-          series: item.series
-        };
-
-        var ch = candles.map(function (c) { return num(c.h); });
-        var cl = candles.map(function (c) { return num(c.l); });
-        var cc = candles.map(function (c) { return num(c.c); });
-        var danteAll = danteValues(ch, cl, cc, DANTE_PERIOD, DANTE_MULT, DANTE_SHIFT, DANTE_FUTURE);
-        var nAll = candles.length;
-        var start = nAll - item.series.c.length;
-        var danteNow = danteAll[nAll - 1];
-        payload.dante = [];
-        for (var k = start; k < nAll + DANTE_FUTURE; k++) payload.dante.push(rnd(danteAll[k]));
-        payload.dante_future = DANTE_FUTURE;
-        payload.dante_now = rnd(danteNow);
-        payload.dante_gap = danteNow ? rnd((item.price / danteNow - 1.0) * 100.0, 4) : null;
-
-        if (strategy === "bb_env") {
-          payload.settle = item.settle; payload.fresh = item.fresh; payload.above = item.above;
-          payload.ext = rnd(item.ext, 4); payload.break0 = item.break0; payload.break1 = item.break1;
-          payload.gap = rnd(item.gap, 5); payload.fresh_lines = item.fresh_lines; payload.lines = item.lines;
-          payload.above_names = item.above_names;
-          payload.bb45_up = rnd(item.bb45_up); payload.bb55_up = rnd(item.bb55_up);
-          payload.env13_up = rnd(item.env13_up); payload.env22_up = rnd(item.env22_up);
-        } else if (strategy === "ichimoku_bb") {
-          payload.tenkan = rnd(item.tenkan); payload.kijun = rnd(item.kijun);
-          payload.spanA = rnd(item.spanA); payload.spanB = rnd(item.spanB);
-          payload.bb40_up = rnd(item.bb40_up); payload.bb20_up = rnd(item.bb20_up);
-          payload.bb40_gap = rnd(item.bb40_gap, 5); payload.i_tol_pct = rnd(item.i_tol_pct, 4);
+        if (strategy === "dish_short") {
+          return Promise.all([
+            fetchCandles(contract, "5m", DISH_CANDLES_5M),
+            fetchCandles(contract, "1d", DISH_CANDLES_1D, 6)
+          ]).then(function (ex) {
+            var it = analyzeDish(ex[0] || [], candles, ex[1] || [], row || {});
+            if (it) { it.rank3d = rank3d; it.series = seriesHead(candles, 80); }
+            return finishItem(it);
+          });
         }
-        if (strategy === "ma_long" || strategy === "ma_short") {
-          payload.side = item.side;
-          payload.ma = {};
-          Object.keys(item.ma).forEach(function (p) { payload.ma[String(p)] = rnd(item.ma[p]); });
-          payload.touch = item.touch; payload.turn = item.turn_txt; payload.upper_wick = item.upper_wick;
-          payload.gap_ma20 = rnd(item.gap_ma20, 4); payload.gap_ma60 = rnd(item.gap_ma60, 4);
-          payload.near_gap = rnd(item.near_gap, 4); payload.near_ma = item.near_ma;
-          payload.near = item.near; payload.plan = item.plan;
-          payload.plan_rules = { tight: PLAN_TIGHT, wide: PLAN_WIDE, clamp: PLAN_CLAMP.slice(), rr: RR_TARGETS.slice(), touch_tol: MA_TOUCH_TOL };
-        } else if (strategy === "gongguri") {
-          payload.top = rnd(item.top); payload.btm = rnd(item.btm); payload.mae = rnd(item.mae);
-          payload.box_pct = rnd(item.box_pct, 4); payload.box_ok = item.box_ok;
-          payload.ext = rnd(item.ext, 4); payload.fresh = item.fresh;
-          payload.breakout = item.breakout; payload.touch = item.touch; payload.near = item.near;
-          payload.above_mae = item.above_mae; payload.plan = item.plan;
-          payload.plan_rules = { tight: GG_PLAN_TIGHT, wide: GG_PLAN_WIDE, clamp: GG_PLAN_CLAMP.slice(), rr: GG_RR.slice(), touch_tol: GG_TOUCH_TOL * 100.0 };
-        } else if (strategy === "dante") {
-          payload.ext = rnd(item.ext, 4); payload.fresh = item.fresh; payload.breakout = item.breakout;
-          payload.hold = item.hold; payload.above = item.above; payload.near = item.near;
-          payload.plan = item.plan;
-          payload.plan_rules = { tight: GG_PLAN_TIGHT, wide: GG_PLAN_WIDE, clamp: GG_PLAN_CLAMP.slice(), rr: GG_RR.slice(), hold_tol: DANTE_HOLD_TOL, max_ext: DANTE_MAX_EXT };
-        } else if (strategy === "overheat_short") {
-          payload.rank_pct = item.rank_pct; payload.ret_1h = item.ret_1h; payload.trend_dn = item.trend_dn;
-          payload.bb_up = rnd(item.bb_up); payload.bb_mid = rnd(item.bb_mid); payload.bb_low = rnd(item.bb_low);
-          payload.atr = rnd(item.atr); payload.atr_pct = rnd(item.atr_pct, 4);
-          payload.hold_bars = item.hold_bars; payload.hold_hours = item.hold_hours;
-          payload.missing = item.missing || []; payload.near = item.near; payload.plan = item.plan;
-          payload.plan_rules = { stop_atr: R1_STOP_ATR, hold_bars: R1_HOLD_BARS, lev: R1_LEV, rank_pct: R1_RANK_PCT };
-        } else if (strategy === "ichi_pullback") {
-          payload.tenkan = rnd(item.tenkan); payload.kijun = rnd(item.kijun);
-          payload.spanA = rnd(item.spanA); payload.spanB = rnd(item.spanB);
-          payload.dead_cross = item.dead_cross; payload.cross_age = item.cross_age; payload.break_age = item.break_age;
-          payload.cross_idx = item.cross_idx; payload.break_idx = item.break_idx;
-          payload.ext = rnd(item.ext, 4); payload.gap = rnd(item.gap, 5);
-          payload.atr = rnd(item.atr); payload.atr_pct = rnd(item.atr_pct, 4);
-          payload.near = item.near; payload.plan = item.plan;
-          payload.plan_rules = { tight: PLAN_TIGHT, wide: ICHI_PLAN_CLAMP[1], clamp: ICHI_PLAN_CLAMP.slice(),
-            rr: RR_TARGETS.slice(), cross_look: ICHI_CROSS_LOOK, fresh_bars: ICHI_FRESH_BARS,
-            max_ext: ICHI_MAX_EXT, plan_atr: ICHI_PLAN_ATR };
+        if (strategy === "scalp_short") {
+          var it2 = analyzeScalp(candles, row || {});
+          if (it2) { it2.rank24 = rank24; it2.series = seriesHead(candles, 80); }
+          return finishItem(it2);
         }
-        return payload;
+
+        var item;
+        if (strategy === "overheat_short") {
+          var rankPct = (q.rank !== undefined && q.rank !== null && q.rank !== "" && q.rank !== "null") ? num(q.rank) : null;
+          var ret1h = (q.ret1h !== undefined && q.ret1h !== null && q.ret1h !== "" && q.ret1h !== "null") ? num(q.ret1h) : null;
+          item = overheatShortItem(candles, rankPct, ret1h, null, 80, undefined);
+        } else if (strategy === "supply_surge") {
+          item = analyzeSupply(candles, 80, undefined);
+        } else {
+          item = analyzeFor(strategy, candles, interval, envMode, undefined, 80);
+        }
+        return finishItem(item);
+
+        function finishItem(item) {
+          if (!item) return { ok: false, error: "지표 계산에 필요한 봉이 부족합니다" };
+
+          return Promise.all([
+            pre ? Promise.resolve(pre) : getJSON("/tickers", null, 6000),
+            getJSON("/trades", { contract: contract, limit: 100 }, 5000)
+          ]).then(function (res) {
+            var change = null;
+            (res[0] || []).forEach(function (rowT) {
+              if (rowT.contract === contract) change = num(rowT.change_percentage);
+            });
+            var strength = strengthOf(res[1]);
+
+            augmentCommonSeries(item.series, candles);
+
+            if (strategy === "supply_surge") {
+              return fetchSupplyStrength(contract, undefined).then(function (st) {
+                if (st !== null && st !== undefined) strength = st;
+                return buildPayload();
+              });
+            }
+            return buildPayload();
+
+            function buildPayload() {
+              if (strategy === "supply_surge") {
+                item.strength = strength;
+                item.sup_score = supplyScore(item.surge, strength);
+                item.cond.B = !!(strength !== null && strength !== undefined && strength >= SUPPLY_SIDE_PCT);
+                item.cond.A = !!(strength !== null && strength !== undefined && strength < SUPPLY_SIDE_PCT);
+              }
+
+              var payload = {
+                ok: true, contract: contract, symbol: symbolOf(contract), interval: interval,
+                strategy: strategy, env_mode: envMode,
+                env_pct: rnd((envPctOf(interval, envMode) - 1.0) * 100.0, 4),
+                change: change !== null ? rnd(change, 6) : null,
+                cond: item.cond, match: item.match, price: rnd(item.price),
+                strength: strength !== null ? rnd(strength, 6) : null,
+                strength_threshold: STRENGTH_THRESHOLD[strategy],
+                vol_ratio: rnd(item.vol_ratio, 4), vol_state: item.vol_state,
+                plan: item.plan,
+                plan_rules: { tight: GG_PLAN_TIGHT, wide: GG_PLAN_WIDE, clamp: GG_PLAN_CLAMP.slice(), rr: GG_RR.slice() },
+                series: item.series
+              };
+
+              var ch = candles.map(function (c) { return num(c.h); });
+              var cl = candles.map(function (c) { return num(c.l); });
+              var cc = candles.map(function (c) { return num(c.c); });
+              var danteAll = danteValues(ch, cl, cc, DANTE_PERIOD, DANTE_MULT, DANTE_SHIFT, DANTE_FUTURE);
+              var nAll = candles.length;
+              var start = nAll - item.series.c.length;
+              var danteNow = danteAll[nAll - 1];
+              payload.dante = [];
+              for (var k = start; k < nAll + DANTE_FUTURE; k++) payload.dante.push(rnd(danteAll[k]));
+              payload.dante_future = DANTE_FUTURE;
+              payload.dante_now = rnd(danteNow);
+              payload.dante_gap = danteNow ? rnd((item.price / danteNow - 1.0) * 100.0, 4) : null;
+
+              if (strategy === "bb_env") {
+                payload.settle = item.settle; payload.fresh = item.fresh; payload.above = item.above;
+                payload.ext = rnd(item.ext, 4); payload.break0 = item.break0; payload.break1 = item.break1;
+                payload.gap = rnd(item.gap, 5); payload.fresh_lines = item.fresh_lines; payload.lines = item.lines;
+                payload.above_names = item.above_names;
+                payload.bb45_up = rnd(item.bb45_up); payload.bb55_up = rnd(item.bb55_up);
+                payload.env13_up = rnd(item.env13_up); payload.env22_up = rnd(item.env22_up);
+              } else if (strategy === "ichimoku_bb") {
+                payload.tenkan = rnd(item.tenkan); payload.kijun = rnd(item.kijun);
+                payload.spanA = rnd(item.spanA); payload.spanB = rnd(item.spanB);
+                payload.bb40_up = rnd(item.bb40_up); payload.bb20_up = rnd(item.bb20_up);
+                payload.bb40_gap = rnd(item.bb40_gap, 5); payload.i_tol_pct = rnd(item.i_tol_pct, 4);
+              } else if (strategy === "supply_surge") {
+                payload.surge = rnd(item.surge, 3); payload.sup_score = rnd(item.sup_score, 3);
+                payload.turnover_5m = rnd(item.turnover_5m); payload.base_5m = rnd(item.base_5m);
+                payload.chg5m = rnd(item.chg5m, 3);
+                payload.side = (strength !== null && strength !== undefined && strength >= SUPPLY_SIDE_PCT)
+                  ? "buy" : ((strength !== null && strength !== undefined) ? "sell" : "flat");
+                payload.supply_ratio_min = SUPPLY_RATIO_MIN; payload.supply_side_pct = SUPPLY_SIDE_PCT;
+              } else if (strategy === "dish_short") {
+                payload.rise72 = rnd(item.rise72, 3); payload.chg3d = rnd(item.chg3d, 3);
+                payload.chg24 = rnd(item.chg24, 3); payload.rise24 = rnd(item.rise24, 3);
+                payload.chg5m = rnd(item.chg5m, 3); payload.align = !!item.align;
+                payload.ma2 = rnd(item.ma2); payload.ma7 = rnd(item.ma7); payload.ma15 = rnd(item.ma15);
+                payload.ma60 = rnd(item.ma60); payload.gap_ma60 = rnd(item.gap_ma60, 4);
+                payload.rank3d = item.rank3d; payload.rank3d_pct = item.rank3d_pct;
+                payload.dish_rules = { rise72: DISH_RISE72_MIN, chg24: DISH_CHG24_MIN, rise24: DISH_RISE24_MIN,
+                                       crash: DISH_CRASH_MIN, rank_top: DISH_RANK_TOP, ma: DISH_MA_PERIOD };
+              } else if (strategy === "scalp_short") {
+                payload.chg24 = rnd(item.chg24, 3); payload.rise24 = rnd(item.rise24, 3);
+                payload.chg5m = rnd(item.chg5m, 3);
+                payload.ma10 = rnd(item.ma10); payload.gap_ma10 = rnd(item.gap_ma10, 4);
+                payload.rank24 = item.rank24; payload.rank24_pct = item.rank24_pct;
+                payload.scalp_rules = { chg24: SCALP_CHG24_MIN, rise24: SCALP_RISE24_MIN,
+                                        crash: SCALP_CRASH_MIN, rank_top: SCALP_RANK_TOP, ma: SCALP_MA_PERIOD };
+              }
+              if (strategy === "ma_long" || strategy === "ma_short") {
+                payload.side = item.side;
+                payload.ma = {};
+                Object.keys(item.ma).forEach(function (p) { payload.ma[String(p)] = rnd(item.ma[p]); });
+                payload.touch = item.touch; payload.turn = item.turn_txt; payload.upper_wick = item.upper_wick;
+                payload.gap_ma20 = rnd(item.gap_ma20, 4); payload.gap_ma60 = rnd(item.gap_ma60, 4);
+                payload.near_gap = rnd(item.near_gap, 4); payload.near_ma = item.near_ma;
+                payload.near = item.near; payload.plan = item.plan;
+                payload.plan_rules = { tight: PLAN_TIGHT, wide: PLAN_WIDE, clamp: PLAN_CLAMP.slice(), rr: RR_TARGETS.slice(), touch_tol: MA_TOUCH_TOL };
+              } else if (strategy === "gongguri") {
+                payload.top = rnd(item.top); payload.btm = rnd(item.btm); payload.mae = rnd(item.mae);
+                payload.box_pct = rnd(item.box_pct, 4); payload.box_ok = item.box_ok;
+                payload.ext = rnd(item.ext, 4); payload.fresh = item.fresh;
+                payload.breakout = item.breakout; payload.touch = item.touch; payload.near = item.near;
+                payload.above_mae = item.above_mae; payload.plan = item.plan;
+                payload.plan_rules = { tight: GG_PLAN_TIGHT, wide: GG_PLAN_WIDE, clamp: GG_PLAN_CLAMP.slice(), rr: GG_RR.slice(), touch_tol: GG_TOUCH_TOL * 100.0 };
+              } else if (strategy === "dante") {
+                payload.ext = rnd(item.ext, 4); payload.fresh = item.fresh; payload.breakout = item.breakout;
+                payload.hold = item.hold; payload.above = item.above; payload.near = item.near;
+                payload.plan = item.plan;
+                payload.plan_rules = { tight: GG_PLAN_TIGHT, wide: GG_PLAN_WIDE, clamp: GG_PLAN_CLAMP.slice(), rr: GG_RR.slice(), hold_tol: DANTE_HOLD_TOL, max_ext: DANTE_MAX_EXT };
+              } else if (strategy === "overheat_short") {
+                payload.rank_pct = item.rank_pct; payload.ret_1h = item.ret_1h; payload.trend_dn = item.trend_dn;
+                payload.bb_up = rnd(item.bb_up); payload.bb_mid = rnd(item.bb_mid); payload.bb_low = rnd(item.bb_low);
+                payload.atr = rnd(item.atr); payload.atr_pct = rnd(item.atr_pct, 4);
+                payload.hold_bars = item.hold_bars; payload.hold_hours = item.hold_hours;
+                payload.missing = item.missing || []; payload.near = item.near; payload.plan = item.plan;
+                payload.plan_rules = { stop_atr: R1_STOP_ATR, hold_bars: R1_HOLD_BARS, lev: R1_LEV, rank_pct: R1_RANK_PCT };
+              } else if (strategy === "ichi_pullback") {
+                payload.tenkan = rnd(item.tenkan); payload.kijun = rnd(item.kijun);
+                payload.spanA = rnd(item.spanA); payload.spanB = rnd(item.spanB);
+                payload.dead_cross = item.dead_cross; payload.cross_age = item.cross_age; payload.break_age = item.break_age;
+                payload.cross_idx = item.cross_idx; payload.break_idx = item.break_idx;
+                payload.ext = rnd(item.ext, 4); payload.gap = rnd(item.gap, 5);
+                payload.atr = rnd(item.atr); payload.atr_pct = rnd(item.atr_pct, 4);
+                payload.near = item.near; payload.plan = item.plan;
+                payload.plan_rules = { tight: PLAN_TIGHT, wide: ICHI_PLAN_CLAMP[1], clamp: ICHI_PLAN_CLAMP.slice(),
+                  rr: RR_TARGETS.slice(), cross_look: ICHI_CROSS_LOOK, fresh_bars: ICHI_FRESH_BARS,
+                  max_ext: ICHI_MAX_EXT, plan_atr: ICHI_PLAN_ATR };
+              }
+              return payload;
+            }
+          });
+        }
       });
     });
   }
@@ -1753,7 +2260,7 @@
   function apiLoad() {
     return Promise.resolve({
       intervals: INTERVALS.slice(), min_vols: MIN_VOLS.slice(),
-      strategies: ["ichimoku_bb", "bb_env", "ma_long", "ma_short", "gongguri", "dante", "overheat_short", "ichi_pullback"],
+      strategies: ALL_STRATEGIES.slice(),
       strength_threshold: STRENGTH_THRESHOLD, env_modes: ENV_CHOICES.slice(), env_auto: ENV_AUTO,
       defaults: {
         strategy: "ichimoku_bb", interval: "5m", min_vol: 5000000,

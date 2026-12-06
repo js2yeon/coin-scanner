@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#070a12">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="Gate.io USDT 무기한 선물 8전략 실시간 조건검색기 (BB40·떡상이·이평 롱·숏·공구리직각선·단테세력선(파란점선)·과열숏 R1·일목 눌림 숏)">
+<meta name="description" content="Gate.io USDT 무기한 선물 10전략 + 수급 급증 실시간 조건검색기 (BB40·떡상이·이평 롱·숏·공구리직각선·단테세력선(파란점선)·과열숏 R1·일목 눌림 숏·설거지 숏·TOP5 초단타 숏·수급 급증)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -116,9 +116,11 @@
   .seg.small button{font-size:12px;padding:7px 2px}
   .seg.strategy{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
   .seg.strategy button{font-size:12.5px;padding:9px 4px;letter-spacing:-.03em}
+  .seg.strategy button.wide{grid-column:1/-1}
   @media (min-width:620px){
     .seg.strategy{grid-template-columns:repeat(3,minmax(0,1fr))}
     .seg.strategy button{font-size:11.5px}
+    .seg.strategy button.wide{grid-column:auto}
   }
 
   /* ------------------------------------------------------- trade plan */
@@ -210,6 +212,8 @@
   .badge.gold{border-color:rgba(245,196,106,.34);background:rgba(245,196,106,.10);color:#f7d69a}
   .badge.lav{border-color:rgba(183,139,255,.32);background:rgba(183,139,255,.10);color:#d6bdfd}
   .badge.ghost{border-color:rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:var(--dim)}
+  .badge.buy{border-color:rgba(255,107,129,.40);background:rgba(255,107,129,.12);color:#ffc3cb}
+  .badge.sell{border-color:rgba(91,141,255,.40);background:rgba(91,141,255,.12);color:#cfdcff}
   .card-foot{display:flex;align-items:flex-end;gap:10px;margin-top:10px}
   .stats{display:flex;gap:12px;flex-wrap:wrap;flex:1;min-width:0}
   .stat{font-size:10px;color:var(--dim);line-height:1.25}
@@ -406,6 +410,9 @@
             <button data-strategy="dante">6. 파란점선(단테)</button>
             <button data-strategy="overheat_short">7. 과열숏(R1)</button>
             <button data-strategy="ichi_pullback">8. 일목 눌림 숏</button>
+            <button data-strategy="dish_short">9. 설거지 숏</button>
+            <button data-strategy="scalp_short">10. TOP5 초단타 숏</button>
+            <button data-strategy="supply_surge" class="wide">수급 급증</button>
           </div>
         </div>
         <div class="ctrl-block">
@@ -542,7 +549,7 @@
 
 <div class="chart-backdrop" id="chartBackdrop"></div>
 
-<script src="./scanner-engine.js?v=9"></script>
+<script src="./scanner-engine.js?v=10"></script>
 <script>
 (function(){
   "use strict";
@@ -553,7 +560,7 @@
   var INTERVAL_LABEL = {"5m":"5분봉","15m":"15분봉","30m":"30분봉","4h":"4시간봉","1d":"일봉"};
   var INTERVAL_MS = {"5m":300000,"15m":900000,"30m":1800000,"4h":14400000,"1d":86400000};
 
-  var STRATEGY_LABEL = {"ichimoku_bb":"BB40","bb_env":"떡상이","ma_long":"이평 롱","ma_short":"이평 숏","gongguri":"공구리직각선","dante":"단테세력선(파란점선)","overheat_short":"과열숏(R1)","ichi_pullback":"일목 눌림 숏"};
+  var STRATEGY_LABEL = {"ichimoku_bb":"BB40","bb_env":"떡상이","ma_long":"이평 롱","ma_short":"이평 숏","gongguri":"공구리직각선","dante":"단테세력선(파란점선)","overheat_short":"과열숏(R1)","ichi_pullback":"일목 눌림 숏","supply_surge":"수급 급증","dish_short":"설거지 숏(15m 60선)","scalp_short":"급등 TOP5 초단타 숏"};
   var STRATEGY_SUB = {
     "ichimoku_bb":"구름·기준선 위에서 BB40 상한 돌파 실시간 스캔",
     "bb_env":"BB(45/55) + 엔벨로프(13/22) 4선 돌파 급등 출발 스캔",
@@ -562,13 +569,18 @@
     "gongguri":"직각선(15봉 박스 상단) 돌파·눌림 지지 스캔",
     "dante":"단테세력선(파란점선 · EMA20+2σ, 25봉 이동) 돌파·지지 스캔",
     "overheat_short":"1시간 과열 상위 20% + 1h 역배열 + BB 상단 숏 · 16시간 청산",
-    "ichi_pullback":"데드크로스 뒤 캔들이 전환선(9) 상향 돌파하는 되돌림 숏 스캔"
+    "ichi_pullback":"데드크로스 뒤 캔들이 전환선(9) 상향 돌파하는 되돌림 숏 스캔",
+    "supply_surge":"5분 거래대금 급증 + 5분 체결강도로 지금 돈이 몰리는 종목 스캔",
+    "dish_short":"급등 뒤 15분봉 60선을 깨는 설거지 숏 스캔",
+    "scalp_short":"24시간 급등 상위 5종목의 5분봉 급락·10선 이탈 초단타 숏"
   };
-  var STRENGTH_THRESHOLD = {"ichimoku_bb":110,"bb_env":100,"ma_long":110,"ma_short":110,"gongguri":100,"dante":100,"overheat_short":100,"ichi_pullback":100};
+  var STRENGTH_THRESHOLD = {"ichimoku_bb":110,"bb_env":100,"ma_long":110,"ma_short":110,"gongguri":100,"dante":100,"overheat_short":100,"ichi_pullback":100,"supply_surge":100,"dish_short":100,"scalp_short":100};
   var STRENGTH_HINT = {"ichimoku_bb":"BB40 · 5분봉 권장","bb_env":"4선 돌파 · 5분봉 권장",
                        "ma_long":"7이평 · 5분봉 권장","ma_short":"상승 꺾임 리테숏 · 5분봉",
                        "gongguri":"직각선 · 5분봉 권장","dante":"단테세력선 · 5분봉 권장",
-                       "overheat_short":"R1 · 5분봉 전용","ichi_pullback":"일목 눌림 숏 · 5분봉 권장"};
+                       "overheat_short":"R1 · 5분봉 전용","ichi_pullback":"일목 눌림 숏 · 5분봉 권장",
+                       "supply_surge":"수급 · 5분봉 전용",
+                       "dish_short":"설거지 숏 · 15분봉 60선","scalp_short":"TOP5 · 5분봉 전용"};
   var ENV_AUTO = BOOT.env_auto || {"5m":1.0,"15m":1.2,"30m":1.5,"4h":2.0,"1d":2.5};
   var ENV_LABEL = {"auto":"자동","1.0":"1.0%","1.5":"1.5%","2.5":"2.5%"};
   function envPctOf(interval, mode){
@@ -626,6 +638,15 @@
     "ichi_pullback":[
       {k:"tenkan", c:"#b46eff", w:2.6},
       {k:"kijun", c:"#c7d0dd", w:1.8}
+    ],
+    "supply_surge":MA_LINE_SPECS,
+    "dish_short":[
+      {k:"ma60", c:"#22c55e", w:2.8},
+      {k:"ma20", c:"#facc15", w:1.5}
+    ],
+    "scalp_short":[
+      {k:"ma10", c:"#38bdf8", w:2.8},
+      {k:"ma20", c:"#facc15", w:1.5}
     ]
   };
 
@@ -682,7 +703,17 @@
       CLOUD_ITEM +
       '<span><i style="background:#ff8fa1"></i>데드크로스</span>' +
       '<span><i style="background:#ffd166"></i>전환선 돌파</span>' +
-      MA_ITEMS + DANTE_ITEM + PLAN_ITEMS
+      MA_ITEMS + DANTE_ITEM + PLAN_ITEMS,
+    "supply_surge":'' +
+      BB40_ITEM + BB20_ITEM + MA_ITEMS + TENKAN_ITEM + KIJUN_ITEM + CLOUD_ITEM + DANTE_ITEM,
+    "dish_short":'' +
+      '<span><i style="background:#22c55e"></i><b>MA60</b>(15분 60선)</span>' +
+      '<span><i style="background:#facc15"></i>MA20</span>' +
+      BB40_ITEM + BB20_ITEM + MA_ITEMS + TENKAN_ITEM + CLOUD_ITEM + DANTE_ITEM,
+    "scalp_short":'' +
+      '<span><i style="background:#38bdf8"></i><b>MA10</b>(5분 10선)</span>' +
+      '<span><i style="background:#facc15"></i>MA20</span>' +
+      BB40_ITEM + BB20_ITEM + MA_ITEMS + TENKAN_ITEM + CLOUD_ITEM + DANTE_ITEM
   };
 
   var DANTE_FOOT = '차트의 파란 원형 점 = 단테세력선(파란점선, EMA20 + 2σ, 25봉 오른쪽 이동) — 마지막 봉 오른쪽 25봉까지 미래 구간에도 점이 이어집니다. 7개 이평선·일목 구름대·전환/기준선·BB40 상한(청록 점선)·BB20 상한(금색 점선)·중심(옅은 회색)·하한(옅은 점선)은 모든 전략 차트에 함께 깔립니다.';
@@ -739,6 +770,22 @@
       '진입 = 현재가 숏 · 손절 = <b>max(기준선, 진입가 + 1.5×ATR14)</b>(0.8~3.0% 보정) <b>×2</b> · 1차 목표 1:1.5 · 2차 목표 1:2.5<br>' +
       '추천 배율 = 손절폭 × 배율 ≤ 10% (손절 0.8% 10x · 1.2% 7x · 1.6% 6x · 2.0% 5x · 2.5% 4x · 3.3% 3x · 5% 2x · 그 외 1x) · 1차 도달 시 절반 익절, 남은 절반은 원래 손절 유지<br>' +
       '30종목 5분봉 4,400봉(2026-11-18~12-03, 15일) <b>2,540건 +0.195%/건</b> (승률 51.5%, 26/30종목 플러스, t=4.0) — 다만 그 기간이 BTC 20%대 하락장이라 <b>아무 자리나 잡은 숏(+0.145%/건)</b>보다 <b>+0.05%</b> 앞선 것이 진짜 우위입니다. 보유는 8시간(96봉)보다 16시간(192봉)이 조금 더 좋았습니다(+0.33%). 상승장·횡보장에서는 다시 검증해야 합니다. 60초마다 자동 갱신.',
+    "supply_surge":'' +
+      '조건식 <code>5분 거래대금 ≥ 직전 20봉 평균 × 1.8</code> — 지금 돈이 몰리는 종목만 추립니다. 진입·손절은 제시하지 않아요(진입은 직접).<br>' +
+      '<b>5분 거래대금 급증</b> = 직전 완성 5분봉 거래대금 ÷ 그 앞 20봉 평균 (진행 중인 봉은 빼고 계산) · <b>5분 체결강도</b> = 최근 5분 체결(최대 1,000건)의 매수체결량 ÷ 매도체결량 × 100 (100%↑ 매수 쏠림, 100%↓ 매도 쏠림)<br>' +
+      '<b>수급강도 = 급증 배율 × 체결강도 배율</b>(체결강도 배율 0.3~3배로 제한) 순으로 정렬합니다. 체결강도는 거래대금 급증 상위 20종목만 조회해 429를 피하고, 못 받은 종목은 강도만 비워 둡니다.<br>' +
+      '체결강도 표본은 최근 5분 체결(1,000건씩 최대 3페이지) — 100건만 보면 1초 스냅샷이라 1%~12,000%로 요동쳐서 5분 창으로 맞췄습니다. 1.8배를 넘는 종목이 3개 미만이면 빈 화면 대신 <b>상위 8종목</b>을 보여줍니다. 5분봉 전용 — 종목을 누르면 7이평·구름대·BB40 상한이 깔린 5분봉 차트가 바로 열립니다. 60초마다 자동 갱신.',
+    "dish_short":'' +
+      '조건식 <code>(S1 or S2 or S3) and S4</code> — 급등한 종목이 15분봉 60선을 깨면 ‘설거지(되돌림)’ 시작으로 봅니다. 진입·손절은 직접 하세요.<br>' +
+      'S1 최근 3거래일(72h) 최고가가 3일 전 종가보다 <b>+100%</b> 이상 · 일봉 <b>MA2 &gt; MA7 &gt; MA15</b> 정배열 · 5분봉 <b>-10%</b> 급락<br>' +
+      'S2 스캔 종목 중 <b>3일 등락률 상위 5위</b> · 24h <b>+50%</b> 이상 &nbsp;·&nbsp; S3 24시간 고가/저가 상승률 <b>+50%</b> 이상 · 5분봉 <b>-10%</b> 급락<br>' +
+      'S4 <b>15분봉 종가가 MA60(60선) 아래로 이탈</b> — 직전 종가 ≥ 직전 MA60, 현재 종가 &lt; 현재 MA60 (필수)<br>' +
+      '5분봉 급락은 진행 중인 봉의 직전 봉 대비 등락률입니다. 순위는 24h 거래대금 상위 60종목 중에서 매깁니다. 차트는 <b>15분봉 고정</b> — 초록 굵은 선이 MA60입니다. 60초마다 자동 갱신.',
+    "scalp_short":'' +
+      '조건식 <code>(S3 or S4) and S2</code> — 24시간 급등 상위 5종목에서 5분봉이 꺾이는 순간을 잡는 초단타 숏입니다. 진입·손절은 직접 하세요.<br>' +
+      'S2 스캔 종목 중 <b>24시간 등락률 상위 5위</b> · 24h <b>+45%</b> 이상 (필수)<br>' +
+      'S3 24시간 고가/저가 상승률 <b>+50%</b> 이상 · 5분봉 <b>-2.5%</b> 급락 &nbsp;·&nbsp; S4 <b>5분봉 종가가 MA10(10선) 아래로 이탈</b> — 직전 종가 ≥ 직전 MA10, 현재 종가 &lt; 현재 MA10<br>' +
+      '5분봉 급락은 진행 중인 봉 기준입니다. 차트는 <b>5분봉 고정</b> — 하늘색 굵은 선이 MA10입니다. 60초마다 자동 갱신.',
   };
 
   /* ------------------------------------------- 전략별 로직 설명 (지금 코드 기준) */
@@ -817,6 +864,40 @@
         ["손절", "진입가 <b>+ 3 × ATR14(5분)</b> (평균 1.45%)"],
         ["청산", "<b>목표가 없음</b> — 192봉(16시간) 뒤 종가 청산"],
         ["주의", "<b>1~2% 조기 익절 금지</b> · 승률 31%·손절률 67% 꼬리형 · <b>추천 2x 이하</b>"]
+      ]
+    },
+    "dish_short": {
+      t: "9. 설거지 숏(15m 60선)",
+      tag: "급등 뒤 60선 이탈",
+      rows: [
+        ["조건", "<b>(S1 or S2 or S3) and S4</b> — 급등 흔적이 있는 종목이 15분봉 60선을 깨는 자리"],
+        ["S1", "72h 최고가 <b>+100%</b> 이상 + 일봉 <b>MA2&gt;MA7&gt;MA15</b> 정배열 + 5분봉 <b>-10%</b> 급락"],
+        ["S2", "스캔 종목 중 <b>3일 등락률 상위 5위</b> + 24h <b>+50%</b> 이상"],
+        ["S3", "24h 고가/저가 <b>+50%</b> 이상 + 5분봉 <b>-10%</b> 급락"],
+        ["S4", "<b>15분봉 MA60 하향 이탈</b> (직전 종가 ≥ MA60 → 현재 종가 &lt; MA60) — 필수"],
+        ["주의", "진입·손절은 제시하지 않음 — 종목을 누르면 <b>15분봉 차트</b>에 초록 MA60이 보입니다"]
+      ]
+    },
+    "scalp_short": {
+      t: "10. 급등 TOP5 초단타 숏",
+      tag: "24h TOP5 · 5분 꺾임",
+      rows: [
+        ["조건", "<b>(S3 or S4) and S2</b> — 24시간 급등 상위 5종목에서 5분봉이 꺾이는 자리"],
+        ["S2", "스캔 종목 중 <b>24h 등락률 상위 5위</b> + 24h <b>+45%</b> 이상 — 필수"],
+        ["S3", "24h 고가/저가 <b>+50%</b> 이상 + 5분봉 <b>-2.5%</b> 급락"],
+        ["S4", "<b>5분봉 MA10 하향 이탈</b> (직전 종가 ≥ MA10 → 현재 종가 &lt; MA10)"],
+        ["주의", "진입·손절은 제시하지 않음 — 종목을 누르면 <b>5분봉 차트</b>에 하늘색 MA10이 보입니다"]
+      ]
+    },
+    "supply_surge": {
+      t: "수급 급증",
+      tag: "5분 거래대금 × 체결강도",
+      rows: [
+        ["포착", "직전 완성 5분봉 <b>거래대금</b>이 그 앞 <b>20봉 평균의 1.8배</b> 이상 — 지금 돈이 몰리는 종목"],
+        ["체결", "최근 5분(최대 1,000건) <b>매수체결량 ÷ 매도체결량 × 100</b> — 100%↑ 매수 쏠림, 100%↓ 매도 쏠림"],
+        ["정렬", "<b>수급강도 = 급증 배율 × 체결강도 배율</b>(0.3~3배 제한) 순 · 상위 20종목만 체결강도 조회"],
+        ["빈 화면", "1.8배 통과가 3개 미만이면 <b>상위 8종목</b>을 그대로 표시"],
+        ["주의", "진입·손절은 제시하지 않음 — 종목을 누르면 <b>5분봉 차트</b>로 바로 확인"]
       ]
     },
     "ichi_pullback": {
@@ -904,6 +985,12 @@
     if(v >= 1e6) return "$" + (v/1e6).toFixed(1) + "M";
     if(v >= 1e3) return "$" + (v/1e3).toFixed(0) + "K";
     return "$" + v.toFixed(0);
+  }
+  function fmtStrength(p){
+    if(p === null || p === undefined || !isFinite(p)) return "—";
+    if(p >= 999) return "999%+";
+    if(p >= 10) return Math.round(p) + "%";
+    return Number(p).toFixed(1) + "%";
   }
   function fmtPct(x, digits){
     if(x === null || x === undefined || !isFinite(x)) return "—";
@@ -1053,8 +1140,8 @@
   }
 
   /* 차트 안에서 바로 전략(지표)을 바꿔 보는 칩 — 모바일 시트가 열려 있어도 쓸 수 있게 */
-  var CHART_STRAT_SHORT = {"ichimoku_bb":"BB40","bb_env":"떡상이","ma_long":"이평 롱","ma_short":"이평 숏","gongguri":"공구리","dante":"단테","overheat_short":"과열숏","ichi_pullback":"일목 눌림 숏"};
-  var CHART_STRAT_ORDER = ["ichimoku_bb","bb_env","ma_long","ma_short","gongguri","dante","overheat_short","ichi_pullback"];
+  var CHART_STRAT_SHORT = {"ichimoku_bb":"BB40","bb_env":"떡상이","ma_long":"이평 롱","ma_short":"이평 숏","gongguri":"공구리","dante":"단테","overheat_short":"과열숏","ichi_pullback":"일목 눌림 숏","supply_surge":"수급","dish_short":"설거지","scalp_short":"TOP5"};
+  var CHART_STRAT_ORDER = ["ichimoku_bb","bb_env","ma_long","ma_short","gongguri","dante","overheat_short","ichi_pullback","dish_short","scalp_short","supply_surge"];
 
   function buildChartStrategy(){
     var wrap = $("chartStrategy");
@@ -1080,13 +1167,17 @@
       sb[q].classList.toggle("on", sb[q].getAttribute("data-strategy") === S.strategy);
     }
     var ib = $("intervalSeg").querySelectorAll("button");
+    var forcedNote = (S.strategy === "overheat_short") ? "과열숏(R1)은 5분봉 전용입니다"
+                   : (S.strategy === "supply_surge") ? "수급 급증은 5분봉 전용입니다"
+                   : (S.strategy === "scalp_short") ? "TOP5 초단타 숏은 5분봉 전용입니다"
+                   : (S.strategy === "dish_short") ? "설거지 숏은 15분봉 60선 기준입니다" : "";
     for(var i = 0; i < ib.length; i++){
       var on = ib[i].getAttribute("data-interval") === S.interval;
       ib[i].classList.toggle("on", on);
-      var lock = (S.strategy === "overheat_short") && !on;
+      var lock = !!forcedNote && !on;
       ib[i].disabled = lock;
       ib[i].style.opacity = lock ? ".32" : "";
-      ib[i].title = lock ? "과열숏(R1)은 5분봉 전용입니다" : "";
+      ib[i].title = lock ? forcedNote : "";
     }
     var vb = $("volSeg").querySelectorAll("button");
     for(var j = 0; j < vb.length; j++){
@@ -1107,9 +1198,15 @@
       : ENV_LABEL[S.envMode] + " 고정";
     $("tglOb").style.display = (S.strategy === "ichimoku_bb") ? "" : "none";
     var isR1 = (S.strategy === "overheat_short");
-    $("tglVol").style.display = isR1 ? "none" : "";
-    $("tglStrength").style.display = isR1 ? "none" : "";
-    $("intervalHint").textContent = isR1 ? "5분봉 전용 · R1" : (INTERVAL_LABEL[S.interval] || S.interval);
+    var isSupply = (S.strategy === "supply_surge");
+    var isScalp = (S.strategy === "scalp_short");
+    var isDish = (S.strategy === "dish_short");
+    $("tglVol").style.display = (isR1 || isSupply || isScalp || isDish) ? "none" : "";
+    $("tglStrength").style.display = (isR1 || isScalp || isDish) ? "none" : "";
+    $("intervalHint").textContent = isR1 ? "5분봉 전용 · R1"
+      : (isSupply ? "5분봉 전용 · 수급"
+      : (isScalp ? "5분봉 전용 · TOP5"
+      : (isDish ? "15분봉 · 설거지 60선" : (INTERVAL_LABEL[S.interval] || S.interval))));
     $("strategyHint").textContent = STRENGTH_HINT[S.strategy] || "";
     $("strategyNote").textContent = STRATEGY_SUB[S.strategy] || "";
     $("legend").innerHTML = LEGEND_HTML[S.strategy] || "";
@@ -1228,6 +1325,48 @@
         out.push('<span class="badge ghost">대기 · ' + esc(item.missing.join(" · ")) + '</span>');
       }
       if(!out.length) out.push('<span class="badge ghost">과열 대기</span>');
+      return out.join("");
+    }
+    if(S.strategy === "dish_short"){
+      var dg = (item.gap_ma60 === null || item.gap_ma60 === undefined) ? null : Number(item.gap_ma60);
+      if(c.S4) out.push('<span class="badge sell">15m MA60 이탈' + (dg === null ? "" : " " + (dg >= 0 ? "+" : "") + dg.toFixed(2) + "%") + '</span>');
+      else out.push('<span class="badge ghost">15m MA60 위' + (dg === null ? "" : " " + (dg >= 0 ? "+" : "") + dg.toFixed(2) + "%") + '</span>');
+      if(c.S1) out.push('<span class="badge gold">72h ' + fmtPct(item.rise72, 1) + ' · 일봉 2&gt;7&gt;15</span>');
+      if(c.S2) out.push('<span class="badge">3일 ' + (item.rank3d || "-") + '위 · 24h ' + fmtPct(item.chg24, 1) + '</span>');
+      if(c.S3) out.push('<span class="badge lav">24h 고저 ' + fmtPct(item.rise24, 1) + '</span>');
+      if(item.chg5m !== null && item.chg5m !== undefined && item.chg5m <= -1){
+        out.push('<span class="badge sell">5분 ' + fmtPct(item.chg5m, 2) + '</span>');
+      }
+      return out.join("");
+    }
+    if(S.strategy === "scalp_short"){
+      if(c.S2) out.push('<span class="badge gold">24h ' + fmtPct(item.chg24, 1) + ' · ' + (item.rank24 || "-") + '위</span>');
+      if(c.S3) out.push('<span class="badge lav">고저 ' + fmtPct(item.rise24, 1) + '</span>');
+      if(c.S4){
+        var sg = (item.gap_ma10 === null || item.gap_ma10 === undefined) ? null : Number(item.gap_ma10);
+        out.push('<span class="badge sell">5m MA10 이탈' + (sg === null ? "" : " " + (sg >= 0 ? "+" : "") + sg.toFixed(2) + "%") + '</span>');
+      }
+      if(item.chg5m !== null && item.chg5m !== undefined && item.chg5m <= -1){
+        out.push('<span class="badge sell">5분 ' + fmtPct(item.chg5m, 2) + '</span>');
+      }
+      if(!out.length) out.push('<span class="badge ghost">급등 대기</span>');
+      return out.join("");
+    }
+    if(S.strategy === "supply_surge"){
+      if(item.surge !== null && item.surge !== undefined){
+        out.push('<span class="badge gold">5분 거래대금 x' + Number(item.surge).toFixed(2) + '</span>');
+      }
+      if(item.strength !== null && item.strength !== undefined){
+        var sp = Number(item.strength);
+        var sTxt = fmtStrength(sp);
+        out.push('<span class="badge ' + (sp >= 100 ? "buy" : "sell") + '">' + (sp >= 100 ? "매수 쏠림 " : "매도 쏠림 ") + sTxt + '</span>');
+      } else {
+        out.push('<span class="badge ghost">체결강도 —</span>');
+      }
+      if(item.chg5m !== null && item.chg5m !== undefined){
+        out.push('<span class="badge ghost">5분 ' + (item.chg5m >= 0 ? "+" : "") + Number(item.chg5m).toFixed(2) + '%</span>');
+      }
+      if(!out.length) out.push('<span class="badge ghost">수급 대기</span>');
       return out.join("");
     }
     if(S.strategy === "ichi_pullback"){
@@ -1362,6 +1501,20 @@
           ? ("전환선 위 +" + item.ext.toFixed(2) + "%")
           : ("전환선 " + Math.abs(item.ext).toFixed(2) + "% 아래");
       }
+    } else if(S.strategy === "dish_short"){
+      if(item.cond && item.cond.S4){
+        nearLabel = "15m MA60 이탈" + (item.gap_ma60 !== null && item.gap_ma60 !== undefined ? " " + fmtPct(item.gap_ma60, 2) : "");
+      } else {
+        nearLabel = "급등 포착 · 15m 60선 이탈 대기";
+      }
+    } else if(S.strategy === "scalp_short"){
+      if(item.cond && item.cond.S2){
+        nearLabel = "24h " + fmtPct(item.chg24, 1) + " · " + (item.rank24 || "-") + "위 · 5분 꺾임 대기";
+      }
+    } else if(S.strategy === "supply_surge"){
+      if(item.surge !== null && item.surge !== undefined){
+        nearLabel = "급증 x" + Number(item.surge).toFixed(2) + (item.match ? "" : " · 기준 1.8배 미만");
+      }
     } else if(isMaStrategy(S.strategy)){
       if(item.near_gap !== null && item.near_gap !== undefined){
         nearLabel = "MA" + item.near_ma + " " + (item.near_gap >= 0 ? "+" : "") + item.near_gap.toFixed(2) + "%";
@@ -1392,6 +1545,25 @@
         '<div class="stat">거래량<b class="' + volHot.trim() + '">' + esc(volTxt) + '</b></div>' +
         '<div class="stat">직각선<b>' + esc(fmtPrice(item.top)) + '</b></div>' +
         '<div class="stat">매매선<b>' + esc(fmtPrice(item.mae)) + '</b></div>';
+    } else if(S.strategy === "dish_short"){
+      stats = '' +
+        '<div class="stat">72h 최고<b class="' + ((item.rise72 || 0) >= 100 ? 'hot' : '') + '">' + (item.rise72 !== null && item.rise72 !== undefined ? fmtPct(item.rise72, 1) : '—') + '</b></div>' +
+        '<div class="stat">24h<b class="' + dirClass(item.chg24) + '">' + (item.chg24 !== null && item.chg24 !== undefined ? fmtPct(item.chg24, 1) : '—') + '</b></div>' +
+        '<div class="stat">5분<b class="' + dirClass(item.chg5m) + '">' + (item.chg5m !== null && item.chg5m !== undefined ? fmtPct(item.chg5m, 2) : '—') + '</b></div>' +
+        '<div class="stat">MA60 대비<b class="' + dirClass(item.gap_ma60) + '">' + (item.gap_ma60 !== null && item.gap_ma60 !== undefined ? fmtPct(item.gap_ma60, 2) : '—') + '</b></div>';
+    } else if(S.strategy === "scalp_short"){
+      stats = '' +
+        '<div class="stat">24h<b class="' + dirClass(item.chg24) + '">' + (item.chg24 !== null && item.chg24 !== undefined ? fmtPct(item.chg24, 1) : '—') + '</b></div>' +
+        '<div class="stat">24h 고저<b>' + (item.rise24 !== null && item.rise24 !== undefined ? fmtPct(item.rise24, 1) : '—') + '</b></div>' +
+        '<div class="stat">5분<b class="' + dirClass(item.chg5m) + '">' + (item.chg5m !== null && item.chg5m !== undefined ? fmtPct(item.chg5m, 2) : '—') + '</b></div>' +
+        '<div class="stat">MA10 대비<b class="' + dirClass(item.gap_ma10) + '">' + (item.gap_ma10 !== null && item.gap_ma10 !== undefined ? fmtPct(item.gap_ma10, 2) : '—') + '</b></div>';
+    } else if(S.strategy === "supply_surge"){
+      var supStrTxt = fmtStrength(item.strength);
+      stats = '' +
+        '<div class="stat">5분 급증<b class="' + (item.match ? "hot" : "") + '">' + (item.surge !== null && item.surge !== undefined ? 'x' + Number(item.surge).toFixed(2) : '—') + '</b></div>' +
+        '<div class="stat">체결강도<b class="' + strengthHot.trim() + '">' + esc(supStrTxt) + '</b></div>' +
+        '<div class="stat">수급강도<b>' + (item.sup_score !== null && item.sup_score !== undefined ? Number(item.sup_score).toFixed(1) : '—') + '</b></div>' +
+        '<div class="stat">5분 등락<b class="' + dirClass(item.chg5m) + '">' + (item.chg5m !== null && item.chg5m !== undefined ? esc(fmtPct(item.chg5m)) : '—') + '</b></div>';
     } else if(S.strategy === "ichi_pullback"){
       stats = '' +
         '<div class="stat">거래대금<b>' + esc(fmtVol(item.volume)) + '</b></div>' +
@@ -1464,7 +1636,10 @@
       (S.strategy === "gongguri" ? "종목 직각선 돌파" :
       (S.strategy === "dante" ? "종목 단테세력선 돌파" :
       (S.strategy === "overheat_short" ? "종목 과열숏(R1) 자리" :
-      (S.strategy === "ichi_pullback" ? "종목 일목 눌림 숏 자리" : "종목 BB40 포착"))))));
+      (S.strategy === "ichi_pullback" ? "종목 일목 눌림 숏 자리" :
+      (S.strategy === "supply_surge" ? "종목 수급 급증" :
+      (S.strategy === "dish_short" ? "종목 설거지 숏 자리" :
+      (S.strategy === "scalp_short" ? "종목 TOP5 초단타 숏 자리" : "종목 BB40 포착")))))))));
     parts.push('<span class="big">' + (m.results ? m.results.length : 0) + '</span><span>' + hitLabel + '</span>');
     parts.push('<span class="dot-sep">·</span><span>' + (m.checked || 0) + '개 검사</span>');
     if(m.filtered_out) parts.push('<span class="dot-sep">·</span><span class="warn">필터로 ' + m.filtered_out + '개 제외</span>');
@@ -1516,6 +1691,27 @@
             '<p>감시 종목 전체에서 1시간 수익률이 상위 20% 안이고, 1시간봉이 역배열(EMA20&lt;EMA50)이며, 5분봉 종가가 볼린저(20,2) 상단을 뚫은 종목만 표시합니다. 순위는 들었는데 추세·밴드 조건이 남은 종목은 아래 근접 목록에 모았습니다.</p>' +
             '<span class="formula">순위 상위 20% and 1h EMA20&lt;EMA50 and 종가 ≥ BB(20,2) 상단 → 16시간 숏</span>' +
           '</div>';
+      } else if(S.strategy === "dish_short"){
+        list.innerHTML = '' +
+          '<div class="empty">' +
+            '<h3>지금은 설거지 숏 자리가 없습니다</h3>' +
+            '<p>72시간 급등(또는 3일 등락 상위·5분 급락)이 있는 종목이 15분봉 60선을 깨야 표시합니다. 급등은 잡혔지만 아직 60선 위에 있는 종목은 아래 근접 목록에 모았습니다.</p>' +
+            '<span class="formula">(S1 or S2 or S3) and 15분봉 종가 &lt; MA60</span>' +
+          '</div>';
+      } else if(S.strategy === "scalp_short"){
+        list.innerHTML = '' +
+          '<div class="empty">' +
+            '<h3>지금은 TOP5 초단타 숏 자리가 없습니다</h3>' +
+            '<p>24시간 등락률 상위 5위 종목이 5분봉 10선을 깨거나 -2.5% 급락해야 표시합니다. 급등 상위인데 아직 꺾이지 않은 종목은 아래 근접 목록에 모았습니다.</p>' +
+            '<span class="formula">24h 상위 5 and (5분 -2.5% 급락 or 5분 종가 &lt; MA10)</span>' +
+          '</div>';
+      } else if(S.strategy === "supply_surge"){
+        list.innerHTML = '' +
+          '<div class="empty">' +
+            '<h3>지금은 수급 급증 종목이 없습니다</h3>' +
+            '<p>5분 거래대금이 직전 20봉 평균의 1.8배를 넘은 종목만 표시합니다. 급증 배율이 붙는 대로 위로 올라오니, 바로 아래 근접 목록에서 대기 중인 종목을 먼저 보세요.</p>' +
+            '<span class="formula">5분 거래대금 ÷ 직전 20봉 평균 ≥ 1.8배</span>' +
+          '</div>';
       } else if(S.strategy === "ichi_pullback"){
         list.innerHTML = '' +
           '<div class="empty">' +
@@ -1548,7 +1744,10 @@
         (S.strategy === "gongguri" ? "직각선 1.5% 아래 · 박스 안 대기" :
         (S.strategy === "dante" ? "단테세력선 1.5% 아래 · 돌파 대기" :
         (S.strategy === "overheat_short" ? "1시간 상위 20% · 1h 역배열·BB 상단 대기" :
-        (S.strategy === "ichi_pullback" ? "데드크로스 유지 · 전환선 돌파 대기" : "구름·기준선 통과 · BB40 대기"))))));
+        (S.strategy === "ichi_pullback" ? "데드크로스 유지 · 전환선 돌파 대기" :
+        (S.strategy === "supply_surge" ? "5분 거래대금 급증 1.8배 미만 · 대기" :
+        (S.strategy === "dish_short" ? "급등 포착 · 15분봉 60선 이탈 대기" :
+        (S.strategy === "scalp_short" ? "24h TOP5 · 5분 급락·MA10 이탈 대기" : "구름·기준선 통과 · BB40 대기")))))))));
       nearWrap.innerHTML = '' +
         '<div class="section-title">근접 종목<em>' + esc(nearTitle) + '</em><span class="line"></span></div>' +
         '<div class="list">' + near.map(function(it){ return cardHtml(it, true); }).join("") + '</div>';
@@ -1598,6 +1797,8 @@
         var citem = chartItemOf(S.chart.contract);
         S.chart.rank = citem ? citem.rank_pct : null;
         S.chart.ret1h = citem ? citem.ret_1h : null;
+        S.chart.rank3d = citem ? citem.rank3d : null;
+        S.chart.rank24 = citem ? citem.rank24 : null;
         S.chart.inList = !!citem;
         var ckey = S.chart.contract + "|" + S.chart.interval + "|" + S.strategy + "|" + S.envMode;
         delete S.chart.cache[ckey];
@@ -1637,10 +1838,13 @@
   function openChart(contract){
     S.chart.contract = contract;
     if(!S.chart.interval) S.chart.interval = S.interval;
-    if(S.strategy === "overheat_short") S.chart.interval = "5m";
+    if(S.strategy === "overheat_short" || S.strategy === "supply_surge" || S.strategy === "scalp_short") S.chart.interval = "5m";
+    if(S.strategy === "dish_short") S.chart.interval = "15m";
     var found = chartItemOf(contract);
     S.chart.rank = found ? found.rank_pct : null;
     S.chart.ret1h = found ? found.ret_1h : null;
+    S.chart.rank3d = found ? found.rank3d : null;
+    S.chart.rank24 = found ? found.rank24 : null;
     S.chart.inList = !!found;
     if(!isWide()) document.body.classList.add("sheet-open");
     $("chartPanel").classList.add("open");
@@ -1668,7 +1872,10 @@
     if(S.strategy === "gongguri") base += " · 구름대";
     if(S.strategy === "overheat_short") base += " · 7이평 · 구름대";
     if(S.strategy === "ichi_pullback") base += " · 일목 전환·기준선 · 구름대";
+    if(S.strategy === "supply_surge") base += " · 7이평 · 구름대";
     if(S.strategy === "dante") base += " · 25봉 투영";
+    if(S.strategy === "dish_short") base += " · 15분봉 · MA60(60선)";
+    if(S.strategy === "scalp_short") base += " · 5분봉 · MA10(10선)";
     return base;
   }
 
@@ -1677,7 +1884,8 @@
     for(var i = 0; i < btns.length; i++){
       var on = btns[i].getAttribute("data-interval") === S.chart.interval;
       btns[i].classList.toggle("on", on);
-      var lock = (S.strategy === "overheat_short") && !on;
+      var lock = (S.strategy === "overheat_short" || S.strategy === "supply_surge"
+                  || S.strategy === "scalp_short" || S.strategy === "dish_short") && !on;
       btns[i].disabled = lock;
       btns[i].style.opacity = lock ? ".32" : "";
     }
@@ -1690,6 +1898,10 @@
     if(strat === "overheat_short"){
       extra = "&rank=" + encodeURIComponent(S.chart.rank === null || S.chart.rank === undefined ? "" : S.chart.rank) +
               "&ret1h=" + encodeURIComponent(S.chart.ret1h === null || S.chart.ret1h === undefined ? "" : S.chart.ret1h);
+    }
+    if(strat === "dish_short" || strat === "scalp_short"){
+      extra = "&rank3d=" + encodeURIComponent(S.chart.rank3d === null || S.chart.rank3d === undefined ? "" : S.chart.rank3d) +
+              "&rank24=" + encodeURIComponent(S.chart.rank24 === null || S.chart.rank24 === undefined ? "" : S.chart.rank24);
     }
     var key = contract + "|" + interval + "|" + strat + "|" + envMode + extra;
     if(S.chart.cache[key] && !silent){
@@ -1752,6 +1964,25 @@
         ["전환선 대비", (d.ext != null ? fmtPct(d.ext, 2) : null)],
         ["데드크로스", (d.cross_age != null ? d.cross_age + "봉 전" : "—")],
         ["ATR14", d.atr]
+      ] : (d.strategy === "dish_short") ? [
+        ["15분 MA60", d.ma60], ["MA60 대비", (d.gap_ma60 != null ? fmtPct(d.gap_ma60, 2) : null)],
+        ["72h 최고가", (d.rise72 != null ? fmtPct(d.rise72, 1) : null)],
+        ["3일 등락", (d.chg3d != null ? fmtPct(d.chg3d, 1) : null)],
+        ["24h", (d.chg24 != null ? fmtPct(d.chg24, 1) : null)],
+        ["5분봉", (d.chg5m != null ? fmtPct(d.chg5m, 2) : null)],
+        ["3일 순위", (d.rank3d != null ? d.rank3d + "위" : "—")]
+      ] : (d.strategy === "scalp_short") ? [
+        ["5분 MA10", d.ma10], ["MA10 대비", (d.gap_ma10 != null ? fmtPct(d.gap_ma10, 2) : null)],
+        ["24h", (d.chg24 != null ? fmtPct(d.chg24, 1) : null)],
+        ["24h 고저", (d.rise24 != null ? fmtPct(d.rise24, 1) : null)],
+        ["5분봉", (d.chg5m != null ? fmtPct(d.chg5m, 2) : null)],
+        ["24h 순위", (d.rank24 != null ? d.rank24 + "위" : "—")]
+      ] : (d.strategy === "supply_surge") ? [
+        ["5분 거래대금 급증", (d.surge != null ? "x" + Number(d.surge).toFixed(2) : "—")],
+        ["5분 거래대금", fmtVol(d.turnover_5m)],
+        ["20봉 평균", fmtVol(d.base_5m)],
+        ["5분 체결강도", fmtStrength(d.strength)],
+        ["수급강도", (d.sup_score != null ? Number(d.sup_score).toFixed(1) : "—")]
       ] : isEnv ? [
         ["Env 폭", envPct.toFixed(1) + "%"], ["BB45 상한", d.bb45_up], ["BB55 상한", d.bb55_up],
         ["Env13 상한", d.env13_up], ["Env22 상한", d.env22_up]
@@ -1800,6 +2031,26 @@
     } else if(d.strategy === "ichi_pullback"){
       if(d.break_age !== null && d.break_age !== undefined) summary += '<span>전환선 돌파 <b>' + (d.break_age === 0 ? "이번 봉" : d.break_age + "봉 전") + '</b></span>';
       if(d.strength !== null && d.strength !== undefined) summary += '<span>체결강도 <b>' + esc(d.strength.toFixed(1) + '%') + '</b></span>';
+    } else if(d.strategy === "dish_short"){
+      summary += '<span>15m MA60 <b>' + (d.cond && d.cond.S4 ? "이탈" : "위") + '</b></span>';
+      if(d.rise72 !== null && d.rise72 !== undefined) summary += '<span>72h <b>' + fmtPct(d.rise72, 1) + '</b></span>';
+      if(d.chg3d !== null && d.chg3d !== undefined) summary += '<span>3일 <b>' + fmtPct(d.chg3d, 1) + '</b></span>';
+      if(d.rank3d !== null && d.rank3d !== undefined) summary += '<span>3일 순위 <b>' + d.rank3d + '위</b></span>';
+      if(d.chg5m !== null && d.chg5m !== undefined) summary += '<span>5분 <b>' + fmtPct(d.chg5m, 2) + '</b></span>';
+      summary += '<span>일봉 <b>' + (d.align ? '2&gt;7&gt;15 정배열' : '정배열 아님') + '</b></span>';
+    } else if(d.strategy === "scalp_short"){
+      if(d.chg24 !== null && d.chg24 !== undefined) summary += '<span>24h <b>' + fmtPct(d.chg24, 1) + '</b></span>';
+      if(d.rank24 !== null && d.rank24 !== undefined) summary += '<span>24h 순위 <b>' + d.rank24 + '위</b></span>';
+      if(d.rise24 !== null && d.rise24 !== undefined) summary += '<span>24h 고저 <b>' + fmtPct(d.rise24, 1) + '</b></span>';
+      if(d.chg5m !== null && d.chg5m !== undefined) summary += '<span>5분 <b>' + fmtPct(d.chg5m, 2) + '</b></span>';
+      summary += '<span>5m MA10 <b>' + (d.cond && d.cond.S4 ? '이탈' : '위') + '</b></span>';
+    } else if(d.strategy === "supply_surge"){
+      if(d.surge !== null && d.surge !== undefined) summary += '<span>5분 급증 <b>x' + Number(d.surge).toFixed(2) + '</b></span>';
+      if(d.strength !== null && d.strength !== undefined){
+        summary += '<span>체결강도 <b>' + esc(fmtStrength(d.strength) + (d.strength >= 100 ? " 매수" : " 매도")) + '</b></span>';
+      }
+      if(d.chg5m !== null && d.chg5m !== undefined) summary += '<span>5분 <b>' + esc(fmtPct(d.chg5m, 2)) + '</b></span>';
+      if(d.sup_score !== null && d.sup_score !== undefined) summary += '<span>수급강도 <b>' + Number(d.sup_score).toFixed(1) + '</b></span>';
     } else if(isEnv){
       summary += '<span>4선 위 <b>' + (d.above || 0) + '/4</b></span>';
       if(d.ext !== null && d.ext !== undefined) summary += '<span>신선도 <b>' + (d.ext >= 0 ? "+" : "") + d.ext.toFixed(2) + '%</b></span>';
@@ -1907,6 +2158,28 @@
         ["S", "지금 전환선 위", c.S],
         ["X", "추격 +2.5% 아님", !c.X],
         ["SHORT", "되돌림 숏 자리", !!d.match]
+      ];
+    } else if(d.strategy === "dish_short"){
+      defs = [
+        ["S1", "72h +100% · 일봉 정배열 · 5분 -10%", c.S1],
+        ["S2", "3일 상위 5위 · 24h +50%", c.S2],
+        ["S3", "24h 고저 +50% · 5분 -10%", c.S3],
+        ["S4", "15분봉 MA60 하향 이탈", c.S4],
+        ["SHORT", "설거지 숏 자리", !!d.match]
+      ];
+    } else if(d.strategy === "scalp_short"){
+      defs = [
+        ["S2", "24h 상위 5위 · +45%", c.S2],
+        ["S3", "24h 고저 +50% · 5분 -2.5%", c.S3],
+        ["S4", "5분봉 MA10 하향 이탈", c.S4],
+        ["SHORT", "초단타 숏 자리", !!d.match]
+      ];
+    } else if(d.strategy === "supply_surge"){
+      defs = [
+        ["S", "5분 거래대금 1.8배 이상", c.S],
+        ["B", "매수 체결 우위 (100%↑)", c.B],
+        ["A", "매도 체결 우위 (100%↓)", c.A],
+        ["Q", "수급강도 " + (d.sup_score != null ? Number(d.sup_score).toFixed(1) : "—"), !!d.match]
       ];
     } else {
       defs = isEnv ? [
@@ -2392,10 +2665,14 @@
     var v = b.getAttribute("data-strategy");
     if(v === S.strategy) return;
     S.strategy = v;
-    if(v === "overheat_short"){
+    if(v === "overheat_short" || v === "supply_surge" || v === "scalp_short"){
       S.interval = "5m";
       S.chart.interval = "5m";
       store.set("interval", "5m");
+    } else if(v === "dish_short"){
+      S.interval = "15m";
+      S.chart.interval = "15m";
+      store.set("interval", "15m");
     }
     S.strength = !!S.strengthBy[v];
     S.vol = !!S.volBy[v];
