@@ -1623,7 +1623,8 @@
         '<div class="stat">5분<b class="' + dirClass(item.chg5m) + '">' + (item.chg5m !== null && item.chg5m !== undefined ? fmtPct(item.chg5m, 2) : '—') + '</b></div>' +
         '<div class="stat">MA10 대비<b class="' + dirClass(item.gap_ma10) + '">' + (item.gap_ma10 !== null && item.gap_ma10 !== undefined ? fmtPct(item.gap_ma10, 2) : '—') + '</b></div>';
     } else if(S.strategy === "leader_long"){
-      var lsurge = (item.surge_chg !== null && item.surge_chg !== undefined) ? Number(item.surge_chg) : null;
+      var lsurge = (item.surge_chg !== null && item.surge_chg !== undefined) ? Number(item.surge_chg)
+                 : ((item.chg5m !== null && item.chg5m !== undefined) ? Number(item.chg5m) : null);
       stats = '' +
         '<div class="stat">5분 등락<b class="' + (lsurge !== null && lsurge >= 5.6 ? 'hot' : dirClass(lsurge)) + '">' + (lsurge !== null ? fmtPct(lsurge, 2) : '—') + '</b></div>' +
         '<div class="stat">거래량<b class="' + (item.vol_pass ? 'hot' : '') + '">' + (item.vol_ratio !== null && item.vol_ratio !== undefined ? 'x' + Number(item.vol_ratio).toFixed(2) : '—') + '</b></div>' +
