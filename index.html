@@ -3510,7 +3510,7 @@
     for (var i = 0; i < rows.length; i++) {
       var st = p.base * Math.pow(1 + p.rate / 100, i);
       var tg = st * (1 + p.rate / 100);
-      rows[i].classList.toggle("now", isFinite(seed) && seed > 0 && seed >= st && seed < tg);
+      rows[i].classList.toggle("now", isFinite(seed) && seed > 0 && Math.round(seed) >= Math.round(st) && Math.round(seed) < Math.round(tg));
     }
   }
 
