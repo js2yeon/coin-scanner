@@ -1958,7 +1958,7 @@
     if(S.strategy === "dante") base += " · 25봉 투영";
     if(S.strategy === "dish_short") base += " · 15분봉 · MA60(60선)";
     if(S.strategy === "scalp_short") base += " · 5분봉 · MA10(10선)";
-    if(S.strategy === "leader_long") base += " · 5분봉 · MA10·15·30";
+    if(S.strategy === "leader_long") base += " · MA10/15/30";
     return base;
   }
 
@@ -2273,7 +2273,7 @@
       defs = [
         ["L1", "5분봉 +5.6% 급등", c.L1],
         ["L2", "거래량 2.3배 + 24h TOP10", c.L2],
-        ["L3", "MA10 &gt; MA15 &gt; MA30", c.L3],
+        ["L3", "MA10 > MA15 > MA30", c.L3],
         ["V", "거래량 300봉 × 2.3", !!d.vol_pass],
         ["R", "24h 순위 " + (d.rank24 != null ? d.rank24 + "위" : "—"), !!(d.rank24 && d.rank24 <= 10)],
         ["LONG", "대장주 롱 자리", !!d.match]
