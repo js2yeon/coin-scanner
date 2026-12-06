@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#070a12">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="Gate.io USDT 무기한 선물 10전략 + 수급 급증 실시간 조건검색기 (BB40·떡상이·이평 롱·숏·공구리직각선·단테세력선(파란점선)·과열숏 R1·일목 눌림 숏·설거지 숏·TOP5 초단타 숏·수급 급증)">
+<meta name="description" content="Gate.io USDT 무기한 선물 11전략 + 수급 급증 실시간 조건검색기 (BB40·떡상이·이평 롱·숏·공구리직각선·단테세력선(파란점선)·과열숏 R1·일목 눌림 숏·설거지 숏·TOP5 초단타 숏·대장주 롱·수급 급증)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -120,7 +120,8 @@
   @media (min-width:620px){
     .seg.strategy{grid-template-columns:repeat(3,minmax(0,1fr))}
     .seg.strategy button{font-size:11.5px}
-    .seg.strategy button.wide{grid-column:auto}
+    /* 12번째(1~11번)까지 3열을 채우고, 수급 급증은 어느 폭에서든 전체 폭 */
+    .seg.strategy button.wide{grid-column:1/-1}
   }
 
   /* ------------------------------------------------------- trade plan */
@@ -412,6 +413,7 @@
             <button data-strategy="ichi_pullback">8. 일목 눌림 숏</button>
             <button data-strategy="dish_short">9. 설거지 숏</button>
             <button data-strategy="scalp_short">10. TOP5 초단타 숏</button>
+            <button data-strategy="leader_long">11. 대장주 롱</button>
             <button data-strategy="supply_surge" class="wide">수급 급증</button>
           </div>
         </div>
@@ -549,7 +551,7 @@
 
 <div class="chart-backdrop" id="chartBackdrop"></div>
 
-<script src="./scanner-engine.js?v=11"></script>
+<script src="./scanner-engine.js?v=12"></script>
 <script>
 (function(){
   "use strict";
@@ -560,7 +562,7 @@
   var INTERVAL_LABEL = {"5m":"5분봉","15m":"15분봉","30m":"30분봉","4h":"4시간봉","1d":"일봉"};
   var INTERVAL_MS = {"5m":300000,"15m":900000,"30m":1800000,"4h":14400000,"1d":86400000};
 
-  var STRATEGY_LABEL = {"ichimoku_bb":"BB40","bb_env":"떡상이","ma_long":"이평 롱","ma_short":"이평 숏","gongguri":"공구리직각선","dante":"단테세력선(파란점선)","overheat_short":"과열숏(R1)","ichi_pullback":"일목 눌림 숏","supply_surge":"수급 급증","dish_short":"설거지 숏(15m 60선)","scalp_short":"급등 TOP5 초단타 숏"};
+  var STRATEGY_LABEL = {"ichimoku_bb":"BB40","bb_env":"떡상이","ma_long":"이평 롱","ma_short":"이평 숏","gongguri":"공구리직각선","dante":"단테세력선(파란점선)","overheat_short":"과열숏(R1)","ichi_pullback":"일목 눌림 숏","supply_surge":"수급 급증","dish_short":"설거지 숏(15m 60선)","scalp_short":"급등 TOP5 초단타 숏","leader_long":"대장주 롱(10>15>30)"};
   var STRATEGY_SUB = {
     "ichimoku_bb":"구름·기준선 위에서 BB40 상한 돌파 실시간 스캔",
     "bb_env":"BB(45/55) + 엔벨로프(13/22) 4선 돌파 급등 출발 스캔",
@@ -572,15 +574,17 @@
     "ichi_pullback":"데드크로스 뒤 캔들이 전환선(9) 상향 돌파하는 되돌림 숏 스캔",
     "supply_surge":"5분 거래대금 급증 + 5분 체결강도로 지금 돈이 몰리는 종목 스캔",
     "dish_short":"급등 뒤 15분봉 60선을 깨는 설거지 숏 스캔",
-    "scalp_short":"24시간 급등 상위 5종목의 5분봉 급락·10선 이탈 초단타 숏"
+    "scalp_short":"24시간 급등 상위 5종목의 5분봉 급락·10선 이탈 초단타 숏",
+    "leader_long":"5분봉 장대양봉 + 거래량 2.3배 + 24h 상위 10위 + MA10>15>30 정배열",
   };
-  var STRENGTH_THRESHOLD = {"ichimoku_bb":110,"bb_env":100,"ma_long":110,"ma_short":110,"gongguri":100,"dante":100,"overheat_short":100,"ichi_pullback":100,"supply_surge":100,"dish_short":100,"scalp_short":100};
+  var STRENGTH_THRESHOLD = {"ichimoku_bb":110,"bb_env":100,"ma_long":110,"ma_short":110,"gongguri":100,"dante":100,"overheat_short":100,"ichi_pullback":100,"supply_surge":100,"dish_short":100,"scalp_short":100,"leader_long":100};
   var STRENGTH_HINT = {"ichimoku_bb":"BB40 · 5분봉 권장","bb_env":"4선 돌파 · 5분봉 권장",
                        "ma_long":"7이평 · 5분봉 권장","ma_short":"상승 꺾임 리테숏 · 5분봉",
                        "gongguri":"직각선 · 5분봉 권장","dante":"단테세력선 · 5분봉 권장",
                        "overheat_short":"R1 · 5분봉 전용","ichi_pullback":"일목 눌림 숏 · 5분봉 권장",
                        "supply_surge":"수급 · 5분봉 전용",
-                       "dish_short":"설거지 숏 · 15분봉 60선","scalp_short":"TOP5 · 5분봉 전용"};
+                       "dish_short":"설거지 숏 · 15분봉 60선","scalp_short":"TOP5 · 5분봉 전용",
+                       "leader_long":"대장주 롱 · 5분봉 전용"};
   var ENV_AUTO = BOOT.env_auto || {"5m":1.0,"15m":1.2,"30m":1.5,"4h":2.0,"1d":2.5};
   var ENV_LABEL = {"auto":"자동","1.0":"1.0%","1.5":"1.5%","2.5":"2.5%"};
   function envPctOf(interval, mode){
@@ -647,6 +651,11 @@
     "scalp_short":[
       {k:"ma10", c:"#38bdf8", w:2.8},
       {k:"ma20", c:"#facc15", w:1.5}
+    ],
+    "leader_long":[
+      {k:"ma30", c:"#fb923c", w:2.0},
+      {k:"ma15", c:"#f472b6", w:2.2},
+      {k:"ma10", c:"#38bdf8", w:2.8}
     ]
   };
 
@@ -713,7 +722,12 @@
     "scalp_short":'' +
       '<span><i style="background:#38bdf8"></i><b>MA10</b>(5분 10선)</span>' +
       '<span><i style="background:#facc15"></i>MA20</span>' +
-      BB40_ITEM + BB20_ITEM + MA_ITEMS + TENKAN_ITEM + CLOUD_ITEM + DANTE_ITEM
+      BB40_ITEM + BB20_ITEM + MA_ITEMS + TENKAN_ITEM + CLOUD_ITEM + DANTE_ITEM,
+    "leader_long":'' +
+      '<span><i style="background:#38bdf8"></i><b>MA10</b></span>' +
+      '<span><i style="background:#f472b6"></i><b>MA15</b></span>' +
+      '<span><i style="background:#fb923c"></i><b>MA30</b></span>' +
+      BB40_ITEM + BB20_ITEM + TENKAN_ITEM + CLOUD_ITEM + DANTE_ITEM
   };
 
   var DANTE_FOOT = '차트의 파란 원형 점 = 단테세력선(파란점선, EMA20 + 2σ, 25봉 오른쪽 이동) — 마지막 봉 오른쪽 25봉까지 미래 구간에도 점이 이어집니다. 7개 이평선·일목 구름대·전환/기준선·BB40 상한(청록 점선)·BB20 상한(금색 점선)·중심(옅은 회색)·하한(옅은 점선)은 모든 전략 차트에 함께 깔립니다.';
@@ -786,6 +800,11 @@
       'S2 스캔 종목 중 <b>24시간 등락률 상위 5위</b> · 24h <b>+45%</b> 이상 (필수)<br>' +
       'S3 24시간 고가/저가 상승률 <b>+50%</b> 이상 · 5분봉 <b>-2.5%</b> 급락 &nbsp;·&nbsp; S4 <b>5분봉 종가가 MA10(10선) 아래로 이탈</b> — 직전 종가 ≥ 직전 MA10, 현재 종가 &lt; 현재 MA10<br>' +
       '5분봉 급락은 진행 중인 봉 기준입니다. 차트는 <b>5분봉 고정</b> — 하늘색 굵은 선이 MA10입니다. 60초마다 자동 갱신.',
+    "leader_long":'' +
+      '조건식 <code>L1 and L2 and L3</code> — 5분봉에서 <b>거래량 실린 장대양봉</b>이 24시간 급등 대장주에서 터지는 순간을 잡는 롱입니다. 진입·손절은 직접 하세요.<br>' +
+      'L1 <b>5분봉 단일 봉 +5.6% 이상</b> 급등 (진행 봉 또는 직전 완성 봉) · L2 그 봉 <b>거래량이 직전 300봉 평균의 2.3배 이상</b>이면서 <b>24h 상승률 상위 10위</b> · L3 5분봉 <b>MA10 &gt; MA15 &gt; MA30</b> 정배열<br>' +
+      '6개월 148종목 백테스트 <b>792건 · 4시간 +3.13% · 12시간 +5.30%</b>(승률 44.1%, PF 1.49) — 다만 중위 거래는 -1.94%이고 상위 5건이 이익의 48%인 <b>꼬리형</b>이라 소액·1~2종목, ATR×1.5 손절을 권합니다.<br>' +
+      '차트는 <b>5분봉 고정</b> — 하늘색 MA10 · 분홍 MA15 · 주황 MA30 세 선만 굵게 깔아 정배열을 바로 볼 수 있게 했습니다. 60초마다 자동 갱신.',
   };
 
   /* ------------------------------------------- 전략별 로직 설명 (지금 코드 기준) */
@@ -909,6 +928,17 @@
         ["손절", "<b>max(기준선, 진입가 + 1.5×ATR14)</b> — 기준선을 되찾으면 역배열이 풀려 숏 근거 소멸 (0.8~3.0% 보정 ×2)"],
         ["목표", "1차 1.5R · 2차 2.5R — 1차에서 절반 익절, 남은 절반은 원래 손절"],
         ["배율", "손절폭 × 배율 ≤ 10% (손절 1.9% → 5x)"]
+      ]
+    },
+    "leader_long": {
+      t: "11. 대장주 롱(10>15>30)",
+      tag: "수급 대장주 장대양봉 돌파",
+      rows: [
+        ["조건", "<b>L1 and L2 and L3</b> — 5분봉 거래량 실린 장대양봉이 24시간 급등 대장주에서 터지는 자리"],
+        ["L1", "5분봉 <b>단일 봉 +5.6% 이상</b> 급등 (진행 봉 먼저, 아니면 직전 완성 봉)"],
+        ["L2", "그 봉 <b>거래량 ≥ 직전 300봉 평균 × 2.3</b> + 스캔 60종목 중 <b>24h 상승률 상위 10위</b> (봉 진행률 보정)"],
+        ["L3", "5분봉 <b>MA10 &gt; MA15 &gt; MA30</b> 정배열"],
+        ["참고", "백테스트 <b>4시간 +3.13% · 12시간 +5.30%</b>(792건) — 중위 <b>-1.94%</b> 꼬리형이라 소액·ATR×1.5 손절 권장"]
       ]
     }
   };
@@ -1140,8 +1170,8 @@
   }
 
   /* 차트 안에서 바로 전략(지표)을 바꿔 보는 칩 — 모바일 시트가 열려 있어도 쓸 수 있게 */
-  var CHART_STRAT_SHORT = {"ichimoku_bb":"BB40","bb_env":"떡상이","ma_long":"이평 롱","ma_short":"이평 숏","gongguri":"공구리","dante":"단테","overheat_short":"과열숏","ichi_pullback":"일목 눌림 숏","supply_surge":"수급","dish_short":"설거지","scalp_short":"TOP5"};
-  var CHART_STRAT_ORDER = ["ichimoku_bb","bb_env","ma_long","ma_short","gongguri","dante","overheat_short","ichi_pullback","dish_short","scalp_short","supply_surge"];
+  var CHART_STRAT_SHORT = {"ichimoku_bb":"BB40","bb_env":"떡상이","ma_long":"이평 롱","ma_short":"이평 숏","gongguri":"공구리","dante":"단테","overheat_short":"과열숏","ichi_pullback":"일목 눌림 숏","supply_surge":"수급","dish_short":"설거지","scalp_short":"TOP5","leader_long":"대장주 롱"};
+  var CHART_STRAT_ORDER = ["ichimoku_bb","bb_env","ma_long","ma_short","gongguri","dante","overheat_short","ichi_pullback","dish_short","scalp_short","leader_long","supply_surge"];
 
   function buildChartStrategy(){
     var wrap = $("chartStrategy");
@@ -1170,6 +1200,7 @@
     var forcedNote = (S.strategy === "overheat_short") ? "과열숏(R1)은 5분봉 전용입니다"
                    : (S.strategy === "supply_surge") ? "수급 급증은 5분봉 전용입니다"
                    : (S.strategy === "scalp_short") ? "TOP5 초단타 숏은 5분봉 전용입니다"
+                   : (S.strategy === "leader_long") ? "대장주 롱은 5분봉 전용입니다"
                    : (S.strategy === "dish_short") ? "설거지 숏은 15분봉 60선 기준입니다" : "";
     for(var i = 0; i < ib.length; i++){
       var on = ib[i].getAttribute("data-interval") === S.interval;
@@ -1201,12 +1232,14 @@
     var isSupply = (S.strategy === "supply_surge");
     var isScalp = (S.strategy === "scalp_short");
     var isDish = (S.strategy === "dish_short");
-    $("tglVol").style.display = (isR1 || isSupply || isScalp || isDish) ? "none" : "";
-    $("tglStrength").style.display = (isR1 || isScalp || isDish) ? "none" : "";
+    var isLeader = (S.strategy === "leader_long");
+    $("tglVol").style.display = (isR1 || isSupply || isScalp || isDish || isLeader) ? "none" : "";
+    $("tglStrength").style.display = (isR1 || isScalp || isDish || isLeader) ? "none" : "";
     $("intervalHint").textContent = isR1 ? "5분봉 전용 · R1"
       : (isSupply ? "5분봉 전용 · 수급"
       : (isScalp ? "5분봉 전용 · TOP5"
-      : (isDish ? "15분봉 · 설거지 60선" : (INTERVAL_LABEL[S.interval] || S.interval))));
+      : (isLeader ? "5분봉 전용 · 대장주"
+      : (isDish ? "15분봉 · 설거지 60선" : (INTERVAL_LABEL[S.interval] || S.interval)))));
     $("strategyHint").textContent = STRENGTH_HINT[S.strategy] || "";
     $("strategyNote").textContent = STRATEGY_SUB[S.strategy] || "";
     $("legend").innerHTML = LEGEND_HTML[S.strategy] || "";
@@ -1350,6 +1383,21 @@
         out.push('<span class="badge sell">5분 ' + fmtPct(item.chg5m, 2) + '</span>');
       }
       if(!out.length) out.push('<span class="badge ghost">급등 대기</span>');
+      return out.join("");
+    }
+    if(S.strategy === "leader_long"){
+      if(c.L1){
+        var lc = (item.surge_chg !== null && item.surge_chg !== undefined) ? Number(item.surge_chg) : null;
+        out.push('<span class="badge buy">L1 5분 ' + (lc === null ? "—" : fmtPct(lc, 2)) + (item.surge_bar === "prev" ? " · 직전봉" : "") + '</span>');
+      } else out.push('<span class="badge ghost">L1 급등 대기</span>');
+      if(item.vol_ratio !== null && item.vol_ratio !== undefined){
+        out.push('<span class="badge ' + (item.vol_pass ? "buy" : "ghost") + '">L2 거래량 x' + Number(item.vol_ratio).toFixed(2) + (item.vol_pass ? "" : " · 2.3배 미만") + '</span>');
+      }
+      if(item.rank24 !== null && item.rank24 !== undefined){
+        var rk = Number(item.rank24);
+        out.push('<span class="badge ' + (rk <= 10 ? "gold" : "ghost") + '">L2 24h ' + rk + '위' + (rk <= 10 ? " · TOP10" : "") + '</span>');
+      }
+      out.push('<span class="badge ' + (c.L3 ? "buy" : "ghost") + '">L3 ' + (c.L3 ? "10>15>30 정배열" : "10>15>30 아님") + '</span>');
       return out.join("");
     }
     if(S.strategy === "supply_surge"){
@@ -1511,6 +1559,15 @@
       if(item.cond && item.cond.S2){
         nearLabel = "24h " + fmtPct(item.chg24, 1) + " · " + (item.rank24 || "-") + "위 · 5분 꺾임 대기";
       }
+    } else if(S.strategy === "leader_long"){
+      var miss = [];
+      if(!(item.cond && item.cond.L1)) miss.push("5분 급등");
+      if(!item.vol_pass) miss.push("거래량 2.3배");
+      if(!(item.cond && item.cond.LR)) miss.push("24h TOP10");
+      if(!(item.cond && item.cond.L3)) miss.push("10>15>30");
+      nearLabel = (item.rank24 !== null && item.rank24 !== undefined ? "24h " + item.rank24 + "위" : "") +
+        (item.chg24 !== null && item.chg24 !== undefined ? " · " + fmtPct(item.chg24, 1) : "") +
+        (miss.length ? " · " + miss.join("·") + " 대기" : "");
     } else if(S.strategy === "supply_surge"){
       if(item.surge !== null && item.surge !== undefined){
         nearLabel = "급증 x" + Number(item.surge).toFixed(2) + (item.match ? "" : " · 기준 1.8배 미만");
@@ -1557,6 +1614,13 @@
         '<div class="stat">24h 고저<b>' + (item.rise24 !== null && item.rise24 !== undefined ? fmtPct(item.rise24, 1) : '—') + '</b></div>' +
         '<div class="stat">5분<b class="' + dirClass(item.chg5m) + '">' + (item.chg5m !== null && item.chg5m !== undefined ? fmtPct(item.chg5m, 2) : '—') + '</b></div>' +
         '<div class="stat">MA10 대비<b class="' + dirClass(item.gap_ma10) + '">' + (item.gap_ma10 !== null && item.gap_ma10 !== undefined ? fmtPct(item.gap_ma10, 2) : '—') + '</b></div>';
+    } else if(S.strategy === "leader_long"){
+      var lsurge = (item.surge_chg !== null && item.surge_chg !== undefined) ? Number(item.surge_chg) : null;
+      stats = '' +
+        '<div class="stat">5분 등락<b class="' + (lsurge !== null && lsurge >= 5.6 ? 'hot' : dirClass(lsurge)) + '">' + (lsurge !== null ? fmtPct(lsurge, 2) : '—') + '</b></div>' +
+        '<div class="stat">거래량<b class="' + (item.vol_pass ? 'hot' : '') + '">' + (item.vol_ratio !== null && item.vol_ratio !== undefined ? 'x' + Number(item.vol_ratio).toFixed(2) : '—') + '</b></div>' +
+        '<div class="stat">24h<b class="' + dirClass(item.chg24) + '">' + (item.chg24 !== null && item.chg24 !== undefined ? fmtPct(item.chg24, 1) : '—') + '</b></div>' +
+        '<div class="stat">24h 순위<b' + ((item.rank24 !== null && item.rank24 !== undefined && item.rank24 <= 10) ? ' class="hot"' : '') + '>' + (item.rank24 !== null && item.rank24 !== undefined ? item.rank24 + '위' : '—') + '</b></div>';
     } else if(S.strategy === "supply_surge"){
       var supStrTxt = fmtStrength(item.strength);
       stats = '' +
@@ -1639,7 +1703,8 @@
       (S.strategy === "ichi_pullback" ? "종목 일목 눌림 숏 자리" :
       (S.strategy === "supply_surge" ? "종목 수급 급증" :
       (S.strategy === "dish_short" ? "종목 설거지 숏 자리" :
-      (S.strategy === "scalp_short" ? "종목 TOP5 초단타 숏 자리" : "종목 BB40 포착")))))))));
+      (S.strategy === "scalp_short" ? "종목 TOP5 초단타 숏 자리" :
+      (S.strategy === "leader_long" ? "종목 대장주 롱 자리" : "종목 BB40 포착"))))))))));
     parts.push('<span class="big">' + (m.results ? m.results.length : 0) + '</span><span>' + hitLabel + '</span>');
     parts.push('<span class="dot-sep">·</span><span>' + (m.checked || 0) + '개 검사</span>');
     if(m.filtered_out) parts.push('<span class="dot-sep">·</span><span class="warn">필터로 ' + m.filtered_out + '개 제외</span>');
@@ -1705,6 +1770,13 @@
             '<p>24시간 등락률 상위 5위 종목이 5분봉 10선을 깨거나 -2.5% 급락해야 표시합니다. 급등 상위인데 아직 꺾이지 않은 종목은 아래 근접 목록에 모았습니다.</p>' +
             '<span class="formula">24h 상위 5 and (5분 -2.5% 급락 or 5분 종가 &lt; MA10)</span>' +
           '</div>';
+      } else if(S.strategy === "leader_long"){
+        list.innerHTML = '' +
+          '<div class="empty">' +
+            '<h3>지금은 대장주 롱 자리가 없습니다</h3>' +
+            '<p>5분봉이 +5.6% 넘게 쏘면서 거래량이 300봉 평균의 2.3배 이상이고, 24시간 상승률 상위 10위이며, MA10&gt;MA15&gt;MA30 정배열인 종목만 표시합니다. 24h 상위 10위면서 정배열인데 아직 급등하지 않은 종목은 아래 근접 목록에 모았습니다.</p>' +
+            '<span class="formula">5분 +5.6% and 거래량 x2.3(300봉) and 24h TOP10 and MA10&gt;15&gt;30</span>' +
+          '</div>';
       } else if(S.strategy === "supply_surge"){
         list.innerHTML = '' +
           '<div class="empty">' +
@@ -1747,7 +1819,8 @@
         (S.strategy === "ichi_pullback" ? "데드크로스 유지 · 전환선 돌파 대기" :
         (S.strategy === "supply_surge" ? "5분 거래대금 급증 1.8배 미만 · 대기" :
         (S.strategy === "dish_short" ? "급등 포착 · 15분봉 60선 이탈 대기" :
-        (S.strategy === "scalp_short" ? "24h TOP5 · 5분 급락·MA10 이탈 대기" : "구름·기준선 통과 · BB40 대기")))))))));
+        (S.strategy === "scalp_short" ? "24h TOP5 · 5분 급락·MA10 이탈 대기" :
+        (S.strategy === "leader_long" ? "24h TOP10 · 10>15>30 정배열 · 5분 급등 대기" : "구름·기준선 통과 · BB40 대기"))))))))));
       nearWrap.innerHTML = '' +
         '<div class="section-title">근접 종목<em>' + esc(nearTitle) + '</em><span class="line"></span></div>' +
         '<div class="list">' + near.map(function(it){ return cardHtml(it, true); }).join("") + '</div>';
@@ -1838,7 +1911,7 @@
   function openChart(contract){
     S.chart.contract = contract;
     if(!S.chart.interval) S.chart.interval = S.interval;
-    if(S.strategy === "overheat_short" || S.strategy === "supply_surge" || S.strategy === "scalp_short") S.chart.interval = "5m";
+    if(S.strategy === "overheat_short" || S.strategy === "supply_surge" || S.strategy === "scalp_short" || S.strategy === "leader_long") S.chart.interval = "5m";
     if(S.strategy === "dish_short") S.chart.interval = "15m";
     var found = chartItemOf(contract);
     S.chart.rank = found ? found.rank_pct : null;
@@ -1876,6 +1949,7 @@
     if(S.strategy === "dante") base += " · 25봉 투영";
     if(S.strategy === "dish_short") base += " · 15분봉 · MA60(60선)";
     if(S.strategy === "scalp_short") base += " · 5분봉 · MA10(10선)";
+    if(S.strategy === "leader_long") base += " · 5분봉 · MA10·15·30";
     return base;
   }
 
@@ -1885,7 +1959,7 @@
       var on = btns[i].getAttribute("data-interval") === S.chart.interval;
       btns[i].classList.toggle("on", on);
       var lock = (S.strategy === "overheat_short" || S.strategy === "supply_surge"
-                  || S.strategy === "scalp_short" || S.strategy === "dish_short") && !on;
+                  || S.strategy === "scalp_short" || S.strategy === "leader_long" || S.strategy === "dish_short") && !on;
       btns[i].disabled = lock;
       btns[i].style.opacity = lock ? ".32" : "";
     }
@@ -1899,7 +1973,7 @@
       extra = "&rank=" + encodeURIComponent(S.chart.rank === null || S.chart.rank === undefined ? "" : S.chart.rank) +
               "&ret1h=" + encodeURIComponent(S.chart.ret1h === null || S.chart.ret1h === undefined ? "" : S.chart.ret1h);
     }
-    if(strat === "dish_short" || strat === "scalp_short"){
+    if(strat === "dish_short" || strat === "scalp_short" || strat === "leader_long"){
       extra = "&rank3d=" + encodeURIComponent(S.chart.rank3d === null || S.chart.rank3d === undefined ? "" : S.chart.rank3d) +
               "&rank24=" + encodeURIComponent(S.chart.rank24 === null || S.chart.rank24 === undefined ? "" : S.chart.rank24);
     }
@@ -1977,6 +2051,12 @@
         ["24h 고저", (d.rise24 != null ? fmtPct(d.rise24, 1) : null)],
         ["5분봉", (d.chg5m != null ? fmtPct(d.chg5m, 2) : null)],
         ["24h 순위", (d.rank24 != null ? d.rank24 + "위" : "—")]
+      ] : (d.strategy === "leader_long") ? [
+        ["MA10", d.ma10], ["MA15", d.ma15], ["MA30", d.ma30],
+        ["5분봉", (d.surge_chg != null ? fmtPct(d.surge_chg, 2) : (d.chg5m != null ? fmtPct(d.chg5m, 2) : null))],
+        ["거래량 300봉 대비", (d.vol_ratio != null ? "x" + Number(d.vol_ratio).toFixed(2) : null)],
+        ["24h", (d.chg24 != null ? fmtPct(d.chg24, 1) : null)],
+        ["24h 순위", (d.rank24 != null ? d.rank24 + "위" : "—")]
       ] : (d.strategy === "supply_surge") ? [
         ["5분 거래대금 급증", (d.surge != null ? "x" + Number(d.surge).toFixed(2) : "—")],
         ["5분 거래대금", fmtVol(d.turnover_5m)],
@@ -2044,6 +2124,12 @@
       if(d.rise24 !== null && d.rise24 !== undefined) summary += '<span>24h 고저 <b>' + fmtPct(d.rise24, 1) + '</b></span>';
       if(d.chg5m !== null && d.chg5m !== undefined) summary += '<span>5분 <b>' + fmtPct(d.chg5m, 2) + '</b></span>';
       summary += '<span>5m MA10 <b>' + (d.cond && d.cond.S4 ? '이탈' : '위') + '</b></span>';
+    } else if(d.strategy === "leader_long"){
+      if(d.rank24 !== null && d.rank24 !== undefined) summary += '<span>24h 순위 <b>' + d.rank24 + '위' + (d.rank24 <= 10 ? ' TOP10' : '') + '</b></span>';
+      if(d.chg24 !== null && d.chg24 !== undefined) summary += '<span>24h <b>' + fmtPct(d.chg24, 1) + '</b></span>';
+      if(d.surge_chg !== null && d.surge_chg !== undefined) summary += '<span>5분 봉 <b>' + fmtPct(d.surge_chg, 2) + (d.surge_bar === 'prev' ? ' · 직전 완성봉' : ' · 진행봉') + '</b></span>';
+      else if(d.chg5m !== null && d.chg5m !== undefined) summary += '<span>5분 <b>' + fmtPct(d.chg5m, 2) + '</b></span>';
+      summary += '<span>10&gt;15&gt;30 <b>' + (d.align ? '정배열' : '아님') + '</b></span>';
     } else if(d.strategy === "supply_surge"){
       if(d.surge !== null && d.surge !== undefined) summary += '<span>5분 급증 <b>x' + Number(d.surge).toFixed(2) + '</b></span>';
       if(d.strength !== null && d.strength !== undefined){
@@ -2174,6 +2260,15 @@
         ["S4", "5분봉 MA10 하향 이탈", c.S4],
         ["SHORT", "초단타 숏 자리", !!d.match]
       ];
+    } else if(d.strategy === "leader_long"){
+      defs = [
+        ["L1", "5분봉 +5.6% 급등", c.L1],
+        ["L2", "거래량 2.3배 + 24h TOP10", c.L2],
+        ["L3", "MA10 &gt; MA15 &gt; MA30", c.L3],
+        ["V", "거래량 300봉 × 2.3", !!d.vol_pass],
+        ["R", "24h 순위 " + (d.rank24 != null ? d.rank24 + "위" : "—"), !!(d.rank24 && d.rank24 <= 10)],
+        ["LONG", "대장주 롱 자리", !!d.match]
+      ];
     } else if(d.strategy === "supply_surge"){
       defs = [
         ["S", "5분 거래대금 1.8배 이상", c.S],
@@ -2256,8 +2351,9 @@
     /* 과열숏(R1)은 7이평·구름까지 그리므로, 현재가에서 ±12% 밖으로 벗어난 보조선은
        축 범위에서 빼서 캔들이 찌그러지지 않게 한다(선은 축 밖으로 잘라 그린다). */
     var r1 = (d.strategy === "overheat_short");
+    var leader = (d.strategy === "leader_long");
     var pxRef = d.price;
-    function nearPx(v){ return !r1 || (pxRef > 0 && Math.abs(v / pxRef - 1) <= 0.12); }
+    function nearPx(v){ return (!r1 && !leader) || (pxRef > 0 && Math.abs(v / pxRef - 1) <= 0.12); }
     for(i = 0; i < n; i++){
       vals.push(s.h[i], s.l[i]);
       if(s.spanA && s.spanA[i] != null && nearPx(s.spanA[i])) vals.push(s.spanA[i]);
@@ -2268,7 +2364,7 @@
       }
     }
     /* 공통 배경선도 y축 범위에 넣되, 현재가 ±12% 밖은 빼서 캔들이 찌그러지지 않게 한다 */
-    var ownMa = isMaStrategy(d.strategy) || r1;
+    var ownMa = isMaStrategy(d.strategy) || r1 || leader;
     if(!ownMa){
       for(k = 0; k < MA_LINE_SPECS.length; k++){
         var bma = s[MA_LINE_SPECS[k].k];
@@ -2340,7 +2436,7 @@
     /* cloud */
     if(s.spanA && s.spanB){
     /* 과열숏(R1)은 캔들·BB·이평선이 묻히지 않게 구름을 더 옅게 깐다 */
-    var busy = (d.strategy === "overheat_short") || isMa || (d.strategy === "dante");
+    var busy = (d.strategy === "overheat_short") || isMa || (d.strategy === "dante") || leader;
     var cloudA = busy ? [0.12, 0.10] : [0.20, 0.17];
     for(i = 0; i < n - 1; i++){
       var a1 = s.spanA[i], b1 = s.spanB[i], a2 = s.spanA[i + 1], b2 = s.spanB[i + 1];
@@ -2402,7 +2498,7 @@
 
     /* 공통 배경 — 7이평과 일목 전환·기준선을 모든 전략 차트에 옅게 깐다.
        (이평 롱·숏·과열숏은 자기 굵은 이평선을, BB40은 자기 전환·기준선을 이미 그린다) */
-    var ownMa2 = isMaStrategy(d.strategy) || r1;
+    var ownMa2 = isMaStrategy(d.strategy) || r1 || leader;
     ctx.save();
     ctx.beginPath();
     ctx.rect(g.pad.l, g.pad.t, g.pw, g.ph);

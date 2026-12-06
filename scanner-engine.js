@@ -10,7 +10,7 @@
   var INTERVAL_SEC = { "5m": 300, "15m": 900, "30m": 1800, "4h": 14400, "1d": 86400 };
   var MIN_VOLS = [1000000, 5000000, 10000000];
   var STRENGTH_THRESHOLD = { ichimoku_bb: 110.0, bb_env: 100.0, ma_long: 110.0, ma_short: 110.0,
-    gongguri: 100.0, dante: 100.0, overheat_short: 100.0, ichi_pullback: 100.0, supply_surge: 100.0, dish_short: 100.0, scalp_short: 100.0 };
+    gongguri: 100.0, dante: 100.0, overheat_short: 100.0, ichi_pullback: 100.0, supply_surge: 100.0, dish_short: 100.0, scalp_short: 100.0, leader_long: 100.0 };
   var MAX_UNIVERSE = 60;
   var MAX_METRIC_FETCH = 30;
   var WORKERS = 8;
@@ -134,8 +134,23 @@
   var SCALP_RANK_TOP = 5;
   var SCALP_MA_PERIOD = 10;
 
+  /* --- 11. 대장주 롱(leader_long) — 수급 대장주 장대양봉 돌파 롱 (2026-12-06) --------------
+     L1  5분봉 단일 봉이 직전 봉 종가 대비 +5.6% 이상 급등 (진행 봉 또는 직전 완성 봉)
+     L2  그 봉 거래량이 직전 300봉 평균의 2.3배 이상 AND 24시간 상승률 상위 10위
+     L3  5분봉 MA10 > MA15 > MA30 정배열
+     6개월 148종목 백테스트: 792건 · 4시간 +3.13% · 12시간 +5.30% (중위 -1.94% · 꼬리형) */
+  var LEADER_SURGE_MIN = 5.6;
+  var LEADER_VOL_LOOKBACK = 300;
+  var LEADER_VOL_MULT = 2.3;
+  var LEADER_RANK_TOP = 10;
+  var LEADER_MA_FAST = 10;
+  var LEADER_MA_MID = 15;
+  var LEADER_MA_SLOW = 30;
+  var LEADER_CANDLES = 340;   /* 300봉 평균 + MA30 + 여유 */
+
   var ALL_STRATEGIES = ["ichimoku_bb", "bb_env", "ma_long", "ma_short", "gongguri", "dante",
-                        "overheat_short", "ichi_pullback", "supply_surge", "dish_short", "scalp_short"];
+                        "overheat_short", "ichi_pullback", "supply_surge", "dish_short", "scalp_short",
+                        "leader_long"];
 
   var HTTP_TIMEOUT = 6000;
 
@@ -1401,6 +1416,68 @@
     };
   }
 
+  /* ------------------------------------------- 11. 대장주 롱(leader_long) */
+  /* 해당 봉 거래량 ÷ 직전 300봉 평균 — 진행 중인 봉은 경과 비율로 보정한다. */
+  function leaderVolume(vols, times, i, nowTs) {
+    if (i - LEADER_VOL_LOOKBACK < 0) return { ratio: null, raw: null, frac: null, state: "na" };
+    var base = 0.0;
+    for (var j = i - LEADER_VOL_LOOKBACK; j < i; j++) base += vols[j];
+    base = base / LEADER_VOL_LOOKBACK;
+    if (base <= 0) return { ratio: null, raw: null, frac: null, state: "na" };
+    var raw = vols[i] / base;
+    var now = (nowTs === undefined || nowTs === null) ? Date.now() / 1000 : nowTs;
+    var frac = times[i] ? (now - times[i]) / 300 : 1.0;
+    if (frac >= 0.98) frac = 1.0;
+    frac = Math.max(0.02, Math.min(1.0, frac));
+    var ratio = raw / frac;
+    var state = frac < VOL_EARLY_FRAC ? "pending" : (ratio >= LEADER_VOL_MULT ? "ok" : "low");
+    return { ratio: ratio, raw: raw, frac: frac, state: state };
+  }
+
+  function analyzeLeader(candles, row, nowTs, seriesN) {
+    if (!candles || candles.length < LEADER_MA_SLOW + 3) return null;
+    var n = candles.length;
+    var s = seriesOf(candles);
+    var ma10 = sma(s.c, LEADER_MA_FAST), ma15 = sma(s.c, LEADER_MA_MID), ma30 = sma(s.c, LEADER_MA_SLOW);
+    var chgNow = (n >= 2 && s.c[n - 2] > 0) ? ((s.c[n - 1] / s.c[n - 2] - 1.0) * 100.0) : null;
+    var chgPrev = (n >= 3 && s.c[n - 3] > 0) ? ((s.c[n - 2] / s.c[n - 3] - 1.0) * 100.0) : null;
+    /* L1 — 진행 봉이 먼저, 없으면 직전 완성 봉. 9·10번 급락 판정과 같은 '봉 하나 등락률' 기준. */
+    var idx = null, bar = null;
+    if (chgNow !== null && chgNow >= LEADER_SURGE_MIN) { idx = n - 1; bar = "current"; }
+    else if (chgPrev !== null && chgPrev >= LEADER_SURGE_MIN) { idx = n - 2; bar = "prev"; }
+    var L1 = (idx !== null);
+    var vol = (idx !== null) ? leaderVolume(s.v, s.t, idx, nowTs)
+                            : { ratio: null, raw: null, frac: null, state: "na" };
+    var L3 = !!(ma10[n - 1] !== null && ma15[n - 1] !== null && ma30[n - 1] !== null &&
+                ma10[n - 1] > ma15[n - 1] && ma15[n - 1] > ma30[n - 1]);
+    var price = s.c[n - 1];
+    var out = {
+      strategy: "leader_long",
+      price: price,
+      cond: { L1: L1, L2: false, L3: L3 },
+      match: false,
+      chg5m: (bar === "prev" ? chgPrev : chgNow),
+      chg5m_now: chgNow, chg5m_prev: chgPrev,
+      surge_bar: bar,
+      surge_chg: (idx === null ? null : (bar === "current" ? chgNow : chgPrev)),
+      vol_ratio: vol.ratio, vol_raw: vol.raw, vol_frac: vol.frac, vol_state: vol.state,
+      vol_pass: (vol.state === "ok"),
+      rank24: null, rank24_pct: null, chg24: num((row || {}).change),
+      ma10: ma10[n - 1], ma15: ma15[n - 1], ma30: ma30[n - 1], align: L3,
+      surge_blocked: false, surge_pct: null,
+      plan: null
+    };
+    if (seriesN > 0) {
+      var start = Math.max(0, n - seriesN);
+      out.series = {
+        t: s.t.slice(start), o: sliceRnd(s.o, start), h: sliceRnd(s.h, start),
+        l: sliceRnd(s.l, start), c: sliceRnd(s.c, start), v: sliceRnd(s.v, start, 6),
+        ma10: sliceRnd(ma10, start), ma15: sliceRnd(ma15, start), ma30: sliceRnd(ma30, start)
+      };
+    }
+    return out;
+  }
+
   function tickerRow(tickers, contract) {
     var out = { contract: contract, volume: 0, change: 0, high24: 0, low24: 0, last: 0 };
     (tickers || []).forEach(function (t) {
@@ -1774,6 +1851,66 @@
     });
   }
 
+  function scanLeader(uni, rows, nowTs, t0, minVol, hideStock, useStrength, useOb, useVol, threshold) {
+    var deadline = t0 + 30000;
+    var fetched = [];
+    return pool(rows, WORKERS, function (row) {
+      if (Date.now() > deadline) return null;
+      return fetchCandles(row.contract, "5m", LEADER_CANDLES).then(function (c5) {
+        return c5 ? { row: row, c5: c5 } : null;
+      });
+    }).then(function (res) {
+      res.forEach(function (x) { if (x) fetched.push(x); });
+      var items = [];
+      fetched.forEach(function (x) {
+        var it = analyzeLeader(x.c5, x.row, nowTs, 0);
+        if (!it) return;
+        it.spark = x.c5.slice(-24).map(function (c) { return rnd(num(c.c), 6); });
+        items.push({ item: it, row: x.row });
+      });
+      /* L2 의 절반 — 스캔 유니버스 안 24h 상승률 순위 */
+      var ordered = items.slice().sort(function (a, b) { return (b.item.chg24 || -1e9) - (a.item.chg24 || -1e9); });
+      var total = Math.max(1, ordered.length);
+      ordered.forEach(function (p, i) {
+        p.item.rank24 = i + 1;
+        p.item.rank24_pct = rnd((1.0 - (i + 1) / total) * 100.0, 1);
+      });
+      var results = [], near = [];
+      items.forEach(function (p) {
+        var it = p.item;
+        var rankOk = it.rank24 !== null && it.rank24 <= LEADER_RANK_TOP;
+        it.cond.L2 = !!(it.vol_pass && rankOk);
+        it.cond.LV = !!it.vol_pass;
+        it.cond.LR = rankOk;
+        it.match = !!(it.cond.L1 && it.cond.L2 && it.cond.L3);
+        var e = compact(it, p.row);
+        if (it.match) {
+          results.push([e, p.row]);
+        } else {
+          var hits = (it.cond.L1 ? 1 : 0) + (it.cond.LV ? 1 : 0) + (rankOk ? 1 : 0) + (it.cond.L3 ? 1 : 0);
+          /* 근접: 조건 3개 이상, 또는 24h TOP10 + 10>15>30 정배열(급등 대기) */
+          if (hits >= 3 || (rankOk && it.cond.L3)) near.push([hits, it.chg24 === null ? -1e9 : it.chg24, e]);
+        }
+      });
+      results.sort(function (a, b) { return (b[0].chg24 || 0) - (a[0].chg24 || 0); });
+      near.sort(function (a, b) { return (b[0] - a[0]) || (b[1] - a[1]); });
+      return {
+        ok: true, strategy: "leader_long", interval: "5m", interval_forced: true, min_vol: minVol,
+        env_mode: ENV_DEFAULT, env_pct: null,
+        use_strength: useStrength, strength_threshold: threshold, use_ob: useOb,
+        use_vol: useVol, hide_stock: hideStock,
+        scanned_at: Math.floor(nowTs), scan_ms: Date.now() - t0,
+        universe: uni.matched, checked: rows.length, analyzed: items.length,
+        stock_count: uni.stocks, filtered_out: 0, surge_blocked: 0, metrics_done: false,
+        results: results.map(function (x) { return x[0]; }),
+        near: near.slice(0, 6).map(function (x) { return x[2]; }),
+        leader_rules: { surge: LEADER_SURGE_MIN, vol_lookback: LEADER_VOL_LOOKBACK,
+                        vol_mult: LEADER_VOL_MULT, rank_top: LEADER_RANK_TOP,
+                        ma: [LEADER_MA_FAST, LEADER_MA_MID, LEADER_MA_SLOW] }
+      };
+    });
+  }
+
   function apiScan(query) {
     var t0 = Date.now();
     var nowTs = Date.now() / 1000;
@@ -1783,6 +1920,7 @@
     var interval = q.interval || "5m";
     if (INTERVALS.indexOf(interval) < 0) interval = "5m";
     if (strategy === "overheat_short" || strategy === "supply_surge" || strategy === "scalp_short") interval = "5m";
+    if (strategy === "leader_long") interval = "5m";
     var minVol = Math.max(0, parseInt(num(q.min_vol, 5000000), 10));
     var envMode = q.env || ENV_DEFAULT;
     if (ENV_CHOICES.indexOf(envMode) < 0) envMode = ENV_DEFAULT;
@@ -1811,6 +1949,9 @@
       }
       if (strategy === "scalp_short") {
         return scanScalp(uni, rows, nowTs, t0, minVol, hideStock, useStrength, useOb, useVol, threshold);
+      }
+      if (strategy === "leader_long") {
+        return scanLeader(uni, rows, nowTs, t0, minVol, hideStock, useStrength, useOb, useVol, threshold);
       }
       var limit = (strategy === "overheat_short") ? R1_CANDLES :
         ((strategy === "ma_long" || strategy === "ma_short") ? MA_CANDLES :
@@ -2029,13 +2170,14 @@
     if (ALL_STRATEGIES.indexOf(strategy) < 0) strategy = "ichimoku_bb";
     if (strategy === "dish_short") interval = "15m";
     else if (strategy === "overheat_short" || strategy === "supply_surge" || strategy === "scalp_short") interval = "5m";
+    else if (strategy === "leader_long") interval = "5m";
     var envMode = q.env || ENV_DEFAULT;
     if (ENV_CHOICES.indexOf(envMode) < 0) envMode = ENV_DEFAULT;
     /* 모든 전략 차트에 7이평(MA480까지)을 같이 그리므로 600봉을 받는다(app.py 와 동일). */
     var limit = (strategy === "overheat_short") ? R1_CANDLES : CHART_CANDLES;
     var rank3d = (q.rank3d !== undefined && q.rank3d !== null && q.rank3d !== "" && q.rank3d !== "null") ? parseInt(num(q.rank3d), 10) : null;
     var rank24 = (q.rank24 !== undefined && q.rank24 !== null && q.rank24 !== "" && q.rank24 !== "null") ? parseInt(num(q.rank24), 10) : null;
-    var needTicker = (strategy === "dish_short" || strategy === "scalp_short");
+    var needTicker = (strategy === "dish_short" || strategy === "scalp_short" || strategy === "leader_long");
     var preTickers = needTicker ? getJSON("/tickers", null, 6000) : Promise.resolve(null);
 
     return preTickers.then(function (pre) {
@@ -2057,6 +2199,11 @@
           var it2 = analyzeScalp(candles, row || {});
           if (it2) { it2.rank24 = rank24; it2.series = seriesHead(candles, 80); }
           return finishItem(it2);
+        }
+        if (strategy === "leader_long") {
+          var it3 = analyzeLeader(candles, row || {}, undefined, 80);
+          if (it3) { it3.rank24 = rank24; }
+          return finishItem(it3);
         }
 
         var item;
@@ -2164,6 +2311,22 @@
                 payload.rank24 = item.rank24; payload.rank24_pct = item.rank24_pct;
                 payload.scalp_rules = { chg24: SCALP_CHG24_MIN, rise24: SCALP_RISE24_MIN,
                                         crash: SCALP_CRASH_MIN, rank_top: SCALP_RANK_TOP, ma: SCALP_MA_PERIOD };
+              } else if (strategy === "leader_long") {
+                payload.chg24 = rnd(item.chg24, 3);
+                payload.chg5m = rnd(item.chg5m, 3);
+                payload.chg5m_now = rnd(item.chg5m_now, 3);
+                payload.chg5m_prev = rnd(item.chg5m_prev, 3);
+                payload.vol_ratio = rnd(item.vol_ratio, 4);
+                payload.vol_state = item.vol_state;
+                payload.vol_pass = !!item.vol_pass;
+                payload.surge_bar = item.surge_bar;
+                payload.surge_chg = rnd(item.surge_chg, 3);
+                payload.rank24 = item.rank24; payload.rank24_pct = item.rank24_pct;
+                payload.ma10 = rnd(item.ma10); payload.ma15 = rnd(item.ma15); payload.ma30 = rnd(item.ma30);
+                payload.align = !!item.align;
+                payload.leader_rules = { surge: LEADER_SURGE_MIN, vol_lookback: LEADER_VOL_LOOKBACK,
+                                         vol_mult: LEADER_VOL_MULT, rank_top: LEADER_RANK_TOP,
+                                         ma: [LEADER_MA_FAST, LEADER_MA_MID, LEADER_MA_SLOW] };
               }
               if (strategy === "ma_long" || strategy === "ma_short") {
                 payload.side = item.side;
@@ -2266,8 +2429,8 @@
       defaults: {
         strategy: "ichimoku_bb", interval: "5m", min_vol: 5000000,
         use_strength: false, use_ob: false, use_vol: true, hide_stock: true, env_mode: ENV_DEFAULT,
-        use_strength_by_strategy: { ichimoku_bb: false, bb_env: true, ma_long: false, ma_short: false, gongguri: false, dante: false, overheat_short: false, ichi_pullback: false },
-        use_vol_by_strategy: { ichimoku_bb: true, bb_env: false, ma_long: false, ma_short: false, gongguri: false, dante: false, overheat_short: false, ichi_pullback: false }
+        use_strength_by_strategy: { ichimoku_bb: false, bb_env: true, ma_long: false, ma_short: false, gongguri: false, dante: false, overheat_short: false, ichi_pullback: false, supply_surge: false, dish_short: false, scalp_short: false, leader_long: false },
+        use_vol_by_strategy: { ichimoku_bb: true, bb_env: false, ma_long: false, ma_short: false, gongguri: false, dante: false, overheat_short: false, ichi_pullback: false, supply_surge: false, dish_short: false, scalp_short: false, leader_long: false }
       },
       rules: { vol_mult: VOL_SURGE_MULT, fresh_bars: FRESH_BARS, max_ext_pct: MAX_EXT_PCT, i_tol: I_TOL,
         sl_mult: SL_MULT, surge_range_max: SURGE_RANGE_MAX, lev_loss_cap: LEV_LOSS_CAP,
@@ -2281,7 +2444,10 @@
         r1_min_symbols: R1_MIN_SYMBOLS,
         ichi_tenkan: ICHI_TENKAN, ichi_kijun: ICHI_KIJUN, ichi_cross_look: ICHI_CROSS_LOOK,
         ichi_fresh_bars: ICHI_FRESH_BARS, ichi_max_ext: ICHI_MAX_EXT, ichi_near_below: ICHI_NEAR_BELOW,
-        ichi_plan_atr: ICHI_PLAN_ATR, ichi_plan_clamp: ICHI_PLAN_CLAMP.slice() },
+        ichi_plan_atr: ICHI_PLAN_ATR, ichi_plan_clamp: ICHI_PLAN_CLAMP.slice(),
+        leader_surge: LEADER_SURGE_MIN, leader_vol_lookback: LEADER_VOL_LOOKBACK,
+        leader_vol_mult: LEADER_VOL_MULT, leader_rank_top: LEADER_RANK_TOP,
+        leader_ma: [LEADER_MA_FAST, LEADER_MA_MID, LEADER_MA_SLOW] },
       limits: { max_universe: MAX_UNIVERSE }, cached: null
     });
   }
@@ -2320,6 +2486,7 @@
     overheatShortItem: overheatShortItem, overheatShortScan: overheatShortScan,
     overheatShortCandidates: overheatShortCandidates,
     analyzeIchiPullback: analyzeIchiPullback, ichiPullbackPlan: ichiPullbackPlan,
+    analyzeLeader: analyzeLeader, scanLeader: scanLeader,
     compact: compact, tradePlan: tradePlan, danteValues: danteValues,
     hourlyTrend: hourlyTrend, atr14: atr14, gongguriLines: gongguriLines,
     bollinger: bollinger, sma: sma, ema: ema, rnd: rnd,
