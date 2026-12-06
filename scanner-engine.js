@@ -1509,6 +1509,7 @@
         if (q < minVol) return;
         rows.push({
           contract: name, volume: q, change: num(t.change_percentage),
+          high24: num(t.high_24h), low24: num(t.low_24h),
           last: num(t.last), mark: num(t.mark_price), mult: num(t.quanto_multiplier, 1.0)
         });
       });
