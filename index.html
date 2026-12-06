@@ -116,12 +116,19 @@
   .seg.small button{font-size:12px;padding:7px 2px}
   .seg.strategy{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
   .seg.strategy button{font-size:12.5px;padding:9px 4px;letter-spacing:-.03em}
-  .seg.strategy button.wide{grid-column:1/-1}
+  /* 1~11번 + 수급 급증 = 12칸. 2열·3열 어느 폭에서도 빈칸 없이 꽉 채운다. */
+  .seg.strategy button.accent{
+    color:#ffe6a8;border:1px solid rgba(245,196,106,.42);
+    background:linear-gradient(180deg,rgba(245,196,106,.16),rgba(245,196,106,.05));
+  }
+  .seg.strategy button.accent.on{
+    color:#fff;border-color:rgba(245,196,106,.70);
+    background:linear-gradient(180deg,rgba(245,196,106,.40),rgba(245,196,106,.18));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 6px 16px -10px rgba(0,0,0,.9);
+  }
   @media (min-width:620px){
     .seg.strategy{grid-template-columns:repeat(3,minmax(0,1fr))}
     .seg.strategy button{font-size:11.5px}
-    /* 12번째(1~11번)까지 3열을 채우고, 수급 급증은 어느 폭에서든 전체 폭 */
-    .seg.strategy button.wide{grid-column:1/-1}
   }
 
   /* ------------------------------------------------------- trade plan */
@@ -414,7 +421,7 @@
             <button data-strategy="dish_short">9. 설거지 숏</button>
             <button data-strategy="scalp_short">10. TOP5 초단타 숏</button>
             <button data-strategy="leader_long">11. 대장주 롱</button>
-            <button data-strategy="supply_surge" class="wide">수급 급증</button>
+            <button data-strategy="supply_surge" class="accent">수급 급증</button>
           </div>
         </div>
         <div class="ctrl-block">
