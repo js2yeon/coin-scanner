@@ -521,6 +521,43 @@
     .road th{font-size:9.5px;padding:6px 4px}
   }
 
+  .calc-fee{
+    display:flex;align-items:center;gap:10px;margin:9px 16px 0;padding:9px 11px;border-radius:13px;
+    background:rgba(255,255,255,.035);border:1px solid var(--line);
+  }
+  .calc-fee .copy{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .calc-fee .copy b{font-size:11.5px;font-weight:700;color:var(--ink)}
+  .calc-fee .copy span{font-size:10px;color:var(--dim)}
+  .calc-fee .amt{display:flex;align-items:center;gap:4px;flex:0 0 auto;font-size:10px;color:var(--dim);font-weight:600}
+  .calc-fee input{
+    width:48px;height:30px;padding:0 6px;border-radius:9px;border:1px solid var(--line-2);
+    background:rgba(255,255,255,.05);color:var(--ink);font:inherit;font-size:11.5px;font-weight:700;
+    text-align:right;outline:none;font-variant-numeric:tabular-nums;
+  }
+  .calc-fee input:focus{border-color:rgba(245,196,106,.55);background:rgba(255,255,255,.08)}
+  .calc-sw{
+    flex:0 0 auto;position:relative;width:44px;height:26px;padding:0;border-radius:999px;cursor:pointer;
+    border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.07);
+    transition:background .3s,border-color .3s,box-shadow .3s;-webkit-tap-highlight-color:transparent;
+  }
+  .calc-sw i{
+    position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#eef2fa;
+    transition:transform .36s cubic-bezier(.22,.9,.24,1);
+  }
+  .calc-sw.on{background:linear-gradient(180deg,#ffe1a0,#eec36a);border-color:rgba(255,255,255,.3);box-shadow:0 0 14px -6px rgba(245,196,106,.8)}
+  .calc-sw.on i{transform:translateX(18px);background:#fffdf7}
+
+  .calc-setlabel{margin:13px 16px 6px;font-size:10.5px;font-weight:700;color:var(--gold);letter-spacing:-.01em}
+  .calc-set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 16px}
+  .calc-set .cf>span{font-size:10px}
+  .calc-set .cf-box{height:40px;border-radius:11px;padding:0 9px}
+  .calc-set .cf-box input{font-size:13px}
+  .calc-set .cf-box.calc-date input{font-size:11.5px;text-align:left;font-family:inherit}
+  .calc-set .cf-box.calc-date input::-webkit-calendar-picker-indicator{opacity:.4;filter:invert(1)}
+  .save.off{background:rgba(255,255,255,.04);border-color:var(--line)}
+  .save.off b{color:var(--dim)}
+  .save.off span{color:var(--dim)}
+
   .calc-saves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:9px 16px 0}
   .save{display:flex;align-items:baseline;gap:6px;padding:9px 10px;border-radius:12px;min-width:0;
     background:rgba(127,227,208,.07);border:1px solid rgba(127,227,208,.22)}
@@ -542,6 +579,7 @@
     .calc-head{padding-top:16px}
     .calc-results{grid-template-columns:repeat(4,minmax(0,1fr))}
     .calc-saves{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .calc-set{grid-template-columns:repeat(4,minmax(0,1fr))}
     .road-wrap{max-height:330px}
     .calc-inputs{margin-bottom:10px}
   }
@@ -3120,7 +3158,7 @@
   <div class="calc-grip"></div>
   <div class="calc-head">
     <div style="min-width:0">
-      <p class="calc-kicker">50만 원 → 하루 +30% · 12/7~12/31</p>
+      <p class="calc-kicker" id="cKicker">500,000원 → 하루 +30% · 12/07~12/31</p>
       <h2 id="calcTitle">🧮 배율·복리 계산기</h2>
       <p class="calc-sub" id="calcToday">—</p>
     </div>
@@ -3148,6 +3186,12 @@
     <label class="cf"><span>손절가</span><div class="cf-box"><input id="cSp" type="text" inputmode="decimal" autocomplete="off" placeholder="0.4775" aria-label="손절가"><em></em></div></label>
   </div>
   <div class="calc-echo" id="cEcho" hidden></div>
+
+  <div class="calc-fee">
+    <div class="copy"><b>수수료 반영</b><span>왕복 수수료를 빼고 실질 손익을 봐요</span></div>
+    <div class="amt"><input id="cFee" type="text" inputmode="decimal" autocomplete="off" value="0.1" aria-label="왕복 수수료 (%)"><span>%</span></div>
+    <button class="calc-sw" id="cFeeSw" type="button" role="switch" aria-checked="false" aria-label="수수료 반영"><i></i></button>
+  </div>
 
   <div class="calc-warn" id="cWarn" role="status"></div>
 
@@ -3180,28 +3224,31 @@
     <span>1회 손실 <b id="rLoss">—</b></span>
   </div>
 
+  <p class="calc-setlabel">복리 로드맵 설정</p>
+  <div class="calc-set">
+    <label class="cf"><span>시작 시드</span><div class="cf-box"><input id="cBase" type="text" inputmode="numeric" autocomplete="off" value="500,000" aria-label="시작 시드 (원)"><em>원</em></div></label>
+    <label class="cf"><span>일일 목표</span><div class="cf-box"><input id="cRate" type="text" inputmode="decimal" autocomplete="off" value="30" aria-label="일일 목표 (%)"><em>%</em></div></label>
+    <label class="cf"><span>기간</span><div class="cf-box"><input id="cDays" type="text" inputmode="numeric" autocomplete="off" value="25" aria-label="기간 (일)"><em>일</em></div></label>
+    <label class="cf"><span>시작일</span><div class="cf-box calc-date"><input id="cStart" type="date" aria-label="시작일" value="2026-12-07"><em></em></div></label>
+  </div>
+
   <div class="calc-road">
     <div class="calc-road-head">
-      <b>📈 25일 복리 로드맵</b>
+      <b id="cRoadTitle">25일 복리 로드맵</b>
       <span>단위 원 · <span id="roadNote">—</span></span>
     </div>
     <div class="road-wrap">
       <table class="road">
         <colgroup><col class="c-day"><col class="c-date"><col><col><col></colgroup>
         <thead>
-          <tr><th>일차</th><th>날짜</th><th>시작 시드</th><th>목표(+30%)</th><th>누적 수익</th></tr>
+          <tr><th>일차</th><th>날짜</th><th>시작 시드</th><th id="cRoadTh">목표(+30%)</th><th>누적 수익</th></tr>
         </thead>
         <tbody id="roadBody"></tbody>
       </table>
     </div>
   </div>
 
-  <div class="calc-saves">
-    <div class="save"><b>🛡️ 100만</b><span>원금 50만 회수</span></div>
-    <div class="save"><b>🛡️ 300만</b><span>수익 30% 세이브</span></div>
-    <div class="save"><b>🛡️ 500만</b><span>수익 30% 세이브</span></div>
-    <div class="save"><b>🛡️ 1,000만</b><span>수익 30% + 원금 보존</span></div>
-  </div>
+  <div class="calc-saves" id="cSaves"></div>
 
   <p class="calc-note">
     배율 = <b>오늘 목표 수익률 ÷ 목표 가격 변동폭</b>. 손절률이 <b>20%</b>를 넘으면 한 번에 시드 5분의 1이 날아가니
@@ -3218,12 +3265,10 @@
   if (!sheet || !openBtn) return;
 
   var KEY = "cs_calc_";
-  var START_Y = 2026, START_M = 11, START_D = 7, DAYS = 25;
-  var BASE = 500000, RATE = 0.30;
 
   function store(k, v) { try { localStorage.setItem(KEY + k, v); } catch (e) { } }
   function load(k, d) { try { var v = localStorage.getItem(KEY + k); return (v === null || v === "") ? d : v; } catch (e) { return d; } }
-
+  function trim(s) { return s.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, ""); }
   function won(n) {
     if (!isFinite(n)) return "—";
     return Math.round(n).toLocaleString("ko-KR");
@@ -3231,13 +3276,12 @@
   function pctTxt(n, d) {
     if (!isFinite(n)) return "—";
     if (d === undefined) d = 1;
-    return n.toFixed(d).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") + "%";
+    return trim(n.toFixed(d)) + "%";
   }
   function levTxt(n) {
     if (!isFinite(n)) return "—";
     var s = n >= 100 ? n.toFixed(0) : n >= 10 ? n.toFixed(1) : n.toFixed(2);
-    s = s.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
-    return s + "배";
+    return trim(s) + "배";
   }
   function num(el) {
     if (!el) return NaN;
@@ -3247,28 +3291,53 @@
     return isFinite(v) ? v : NaN;
   }
   function val(id) { return num($(id)); }
+  function parseISO(s) {
+    var p = String(s || "").split("-").map(Number);
+    if (p.length !== 3 || !isFinite(p[0]) || !isFinite(p[1]) || !isFinite(p[2])) return null;
+    return new Date(p[0], p[1] - 1, p[2]);
+  }
+  function addDays(d, n) { var x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
+  function dot(d) { return ("0" + (d.getMonth() + 1)).slice(-2) + "/" + ("0" + d.getDate()).slice(-2); }
 
   /* ---------------- 입력값 (localStorage 저장) ---------------- */
+  function mirrorRate(src) {
+    var to = src === $("cTarget") ? $("cRate") : $("cTarget");
+    if (!to) return;
+    var v = num(src);
+    to.value = isFinite(v) ? String(v) : "";
+  }
   var FIELDS = [
     ["cSeed", "seed", "500000", true],
-    ["cTarget", "target", "30", false],
+    ["cTarget", "rate", load("rate", load("target", "30")), false, mirrorRate],
     ["cTm", "tm", "3", true],
     ["cSm", "sm", "1", true],
     ["cEntry", "entry", "", true],
     ["cTp", "tp", "", true],
-    ["cSp", "sp", "", true]
+    ["cSp", "sp", "", true],
+    ["cFee", "fee", "0.1", false],
+    ["cBase", "base", "500000", true],
+    ["cRate", "rate", load("rate", "30"), false, mirrorRate],
+    ["cDays", "days", "25", false],
+    ["cStart", "start", "2026-12-07", false]
   ];
   FIELDS.forEach(function (f) {
     var el = $(f[0]);
     if (!el) return;
     el.value = load(f[1], f[2]);
     if (f[3] && /^-?[0-9]+(\.[0-9]+)?$/.test(el.value)) el.value = parseFloat(el.value).toLocaleString("en-US", { maximumFractionDigits: 8 });
-    el.addEventListener("input", function () { store(f[1], el.value); render(); });
-    el.addEventListener("change", function () { store(f[1], el.value); render(); });
+    function write() {
+      store(f[1], el.value);
+      if (f[4]) f[4](el);
+      render();
+    }
+    el.addEventListener("input", write);
+    el.addEventListener("change", write);
     if (f[3]) {
       el.addEventListener("blur", function () {
         var v = parseFloat(String(el.value).replace(/,/g, ""));
         if (isFinite(v)) el.value = v.toLocaleString("en-US", { maximumFractionDigits: 8 });
+        store(f[1], el.value);
+        render();
       });
     }
   });
@@ -3291,6 +3360,32 @@
     $("cPxRow").hidden = (m !== "px");
     $("cEcho").hidden = (m !== "px");
     render();
+  }
+
+  /* ---------------- 수수료 토글 ---------------- */
+  var feeOn = load("feeOn", "0") === "1";
+  var feeSw = $("cFeeSw");
+  function setFee(on, silent) {
+    feeOn = !!on;
+    if (!silent) store("feeOn", feeOn ? "1" : "0");
+    if (feeSw) {
+      feeSw.classList.toggle("on", feeOn);
+      feeSw.setAttribute("aria-checked", feeOn ? "true" : "false");
+    }
+    if (!silent) render();
+  }
+  if (feeSw) feeSw.addEventListener("click", function () { setFee(!feeOn); });
+
+  /* ---------------- 로드맵 설정 ---------------- */
+  function plan() {
+    var base = val("cBase");
+    var rate = val("cRate");
+    var days = Math.round(val("cDays"));
+    var start = parseISO($("cStart") ? $("cStart").value : "");
+    return {
+      base: base, rate: rate, days: days, start: start,
+      ok: base > 0 && isFinite(rate) && rate > -100 && days >= 1 && days <= 365 && !!start
+    };
   }
 
   /* ---------------- 계산 ---------------- */
@@ -3316,9 +3411,14 @@
     return out;
   }
 
+  var lastSig = "";
+
   function render() {
     var seed = val("cSeed");
     var target = val("cTarget");
+    var fee = feeOn ? val("cFee") : 0;
+    if (!isFinite(fee) || fee < 0) fee = 0;
+    if (fee > 5) fee = 5;
     var mv = readMove();
     var tm = mv.tm, sm = mv.sm;
 
@@ -3328,19 +3428,23 @@
       echo.hidden = false;
     }
 
-    var valid = seed > 0 && target > 0 && tm > 0 && sm > 0 && !mv.badSide;
-    var lev = target / tm;
-    var stopRate = sm * lev;
-    var stopAmt = seed * stopRate / 100;
-    var tgtSeed = seed * (1 + target / 100);
-    var profit = seed * target / 100;
-    var rr = tm / sm;
+    var feeOk = !feeOn || (isFinite(tm) && tm > fee + 0.0001);
+    var valid = seed > 0 && target > 0 && tm > 0 && sm > 0 && !mv.badSide && feeOk;
+
+    /* 수수료를 켜면 순수 변동폭(tm-fee)과 손절(sm+fee)로 다시 계산한다. */
+    var lev = valid ? target / (tm - fee) : NaN;
+    var stopRate = valid ? (sm + fee) * lev : NaN;
+    var stopAmt = valid ? seed * stopRate / 100 : NaN;
+    var tgtSeed = valid ? seed * (1 + target / 100) : NaN;
+    var profit = valid ? seed * target / 100 : NaN;
+    var rr = valid ? (tm - fee) / (sm + fee) : NaN;
 
     if (valid) {
       $("rLev").textContent = levTxt(lev);
-      $("rLevSub").textContent = "목표 " + pctTxt(target) + " ÷ 변동폭 " + pctTxt(tm, 2);
+      $("rLevSub").textContent = "목표 " + pctTxt(target) + " ÷ " +
+        (feeOn ? "순수 변동폭 " + pctTxt(tm - fee, 2) : "변동폭 " + pctTxt(tm, 2));
       $("rStop").textContent = pctTxt(stopRate);
-      $("rStopSub").textContent = "손절 " + pctTxt(sm, 2) + " × " + levTxt(lev);
+      $("rStopSub").textContent = "손절 " + pctTxt(sm, 2) + (feeOn ? " + 수수료 " + pctTxt(fee, 2) : "") + " × " + levTxt(lev);
       $("rStopAmt").textContent = won(stopAmt) + "원";
       $("rStopAmtSub").textContent = "시드의 " + pctTxt(stopRate) + " 손실";
       $("rTarget").textContent = won(tgtSeed) + "원";
@@ -3364,6 +3468,10 @@
       warn.innerHTML = "<b>목표가와 손절가가 진입가의 같은 쪽에 있어요.</b> 롱이면 손절가가 진입가 아래, 숏이면 위여야 합니다.";
       warn.classList.add("show");
       bad.classList.remove("bad");
+    } else if (feeOn && !feeOk) {
+      warn.innerHTML = "<b>목표 변동폭이 왕복 수수료(" + pctTxt(fee, 2) + ")보다 작아요.</b> 이 자리는 수수료만 나가고 남는 게 없습니다.";
+      warn.classList.add("show");
+      bad.classList.remove("bad");
     } else if (valid && stopRate > 20) {
       warn.innerHTML = "<b>손절폭 과다 — 비중/배율 축소 권장.</b> 이 배율로 손절되면 " + won(stopAmt) + "원(시드 " + pctTxt(stopRate) + ")이 한 번에 나갑니다.";
       warn.classList.add("show");
@@ -3377,46 +3485,89 @@
       bad.classList.remove("bad");
     }
 
+    var p = plan();
+    updateKicker(p);
+    if (p.ok) {
+      var sig = p.base + "|" + p.rate + "|" + p.days + "|" + p.start.getTime();
+      if (sig !== lastSig) {
+        lastSig = sig;
+        calcRoad(p);
+        renderSaves(p);
+      }
+    }
+    highlight(seed, p);
+  }
+
+  function updateKicker(p) {
+    var k = $("cKicker");
+    if (!k || !p.ok) return;
+    k.textContent = won(p.base) + "원 → 하루 +" + pctTxt(p.rate) + " · " + dot(p.start) + "~" + dot(addDays(p.start, p.days - 1));
+  }
+
+  function highlight(seed, p) {
     var rows = $("roadBody").children;
+    if (!p.ok) return;
     for (var i = 0; i < rows.length; i++) {
-      var st = BASE * Math.pow(1 + RATE, i);
-      rows[i].classList.toggle("now", valid && seed >= st && seed < st * (1 + RATE));
+      var st = p.base * Math.pow(1 + p.rate / 100, i);
+      var tg = st * (1 + p.rate / 100);
+      rows[i].classList.toggle("now", isFinite(seed) && seed > 0 && seed >= st && seed < tg);
     }
   }
 
-  /* ---------------- 25일 로드맵 ---------------- */
-  function dayDate(i) { return new Date(START_Y, START_M, START_D + i); }
-  function dot(d) { return ("0" + (d.getMonth() + 1)).slice(-2) + "/" + ("0" + d.getDate()).slice(-2); }
-
-  function calcRoad() {
+  /* ---------------- 복리 로드맵 ---------------- */
+  function calcRoad(p) {
     var body = $("roadBody");
     if (!body) return;
     var html = "";
-    for (var i = 0; i < DAYS; i++) {
-      var st = BASE * Math.pow(1 + RATE, i);
-      var tg = st * (1 + RATE);
-      html += '<tr data-day="' + (i + 1) + '"><td>D' + (i + 1) + "</td><td>" + dot(dayDate(i)) + "</td><td>" +
-        won(st) + "</td><td>" + won(tg) + "</td><td>+" + won(tg - BASE) + "</td></tr>";
+    for (var i = 0; i < p.days; i++) {
+      var st = p.base * Math.pow(1 + p.rate / 100, i);
+      var tg = st * (1 + p.rate / 100);
+      html += '<tr data-day="' + (i + 1) + '"><td>D' + (i + 1) + "</td><td>" + dot(addDays(p.start, i)) + "</td><td>" +
+        won(st) + "</td><td>" + won(tg) + "</td><td>+" + won(tg - p.base) + "</td></tr>";
     }
     body.innerHTML = html;
 
+    var th = $("cRoadTh");
+    if (th) th.textContent = "목표(+" + pctTxt(p.rate, 0) + ")";
+    var title = $("cRoadTitle");
+    if (title) title.textContent = p.days + "일 복리 로드맵";
+
     var today = new Date(); today.setHours(0, 0, 0, 0);
-    var idx = Math.round((today - new Date(START_Y, START_M, START_D)) / 86400000);
+    var idx = Math.round((today - p.start) / 86400000);
     var rows = body.children;
     var note = $("roadNote"), sub = $("calcToday");
+    for (var k = 0; k < rows.length; k++) rows[k].classList.remove("today");
     if (idx < 0) {
-      rows[0].classList.add("today");
+      if (rows[0]) rows[0].classList.add("today");
       note.textContent = "시작까지 D" + idx;
-      sub.textContent = "오늘 " + dot(today) + " · 12/07 시작 · D" + idx;
-    } else if (idx >= DAYS) {
-      rows[DAYS - 1].classList.add("today");
+      sub.textContent = "오늘 " + dot(today) + " · " + dot(p.start) + " 시작 · D" + idx;
+    } else if (idx >= p.days) {
+      if (rows[p.days - 1]) rows[p.days - 1].classList.add("today");
       note.textContent = "챌린지 종료";
       sub.textContent = "오늘 " + dot(today) + " · 챌린지 종료";
     } else {
-      rows[idx].classList.add("today");
-      note.textContent = "오늘 D" + (idx + 1) + " · " + (DAYS - idx - 1) + "일 남음";
-      sub.textContent = "오늘 " + dot(today) + " · Day " + (idx + 1) + "/" + DAYS + " · " + (DAYS - idx - 1) + "일 남음";
+      if (rows[idx]) rows[idx].classList.add("today");
+      note.textContent = "오늘 D" + (idx + 1) + " · " + (p.days - idx - 1) + "일 남음";
+      sub.textContent = "오늘 " + dot(today) + " · Day " + (idx + 1) + "/" + p.days + " · " + (p.days - idx - 1) + "일 남음";
     }
+  }
+
+  /* ---------------- 중간 세이브 ---------------- */
+  function renderSaves(p) {
+    var box = $("cSaves");
+    if (!box) return;
+    var items = [{ m: 2, label: "원금" }, { m: 3, label: "수익" }, { m: 10, label: "수익" }, { m: 100, label: "수익" }];
+    var html = "";
+    for (var i = 0; i < items.length; i++) {
+      var m = items[i].m;
+      var need = p.rate > 0 ? Math.ceil(Math.log(m) / Math.log(1 + p.rate / 100) - 1e-9) : null;
+      var reach = need !== null && need <= p.days;
+      var tgt = reach ? p.base * Math.pow(1 + p.rate / 100, need) : NaN;
+      var take = reach ? (m === 2 ? p.base : tgt - p.base) : NaN;
+      html += '<div class="save' + (reach ? "" : " off") + '"><b>' + m + "× " + items[i].label + (reach ? " · D" + need : "") + "</b><span>" +
+        (reach ? "+" + won(take) : "기간 밖") + "</span></div>";
+    }
+    box.innerHTML = html;
   }
 
   /* ---------------- 열기·닫기 ---------------- */
@@ -3451,9 +3602,8 @@
     if (e.key === "Escape" && sheet.classList.contains("show")) closeCalc();
   });
 
+  setFee(feeOn, true);
   setMode(mode);
-  calcRoad();
-  render();
 })();
 </script>
 </body>
