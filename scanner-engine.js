@@ -1864,9 +1864,11 @@
   function scanLeader(uni, rows, nowTs, t0, minVol, hideStock, useStrength, useOb, useVol, threshold) {
     var deadline = t0 + 30000;
     var fetched = [];
+    /* 1차 — 130봉으로 L1(급등)·L3(정배열)·24h 순위만 본다. 300봉 거래량은
+       급등한 종목에만 2차로 받아 60종목 × 340봉을 매번 받지 않는다(10초 예산·429 보호). */
     return pool(rows, WORKERS, function (row) {
       if (Date.now() > deadline) return null;
-      return fetchCandles(row.contract, "5m", LEADER_CANDLES).then(function (c5) {
+      return fetchCandles(row.contract, "5m", 130).then(function (c5) {
         return c5 ? { row: row, c5: c5 } : null;
       });
     }).then(function (res) {
@@ -1885,39 +1887,54 @@
         p.item.rank24 = i + 1;
         p.item.rank24_pct = rnd((1.0 - (i + 1) / total) * 100.0, 1);
       });
-      var results = [], near = [];
-      items.forEach(function (p) {
-        var it = p.item;
-        var rankOk = it.rank24 !== null && it.rank24 <= LEADER_RANK_TOP;
-        it.cond.L2 = !!(it.vol_pass && rankOk);
-        it.cond.LV = !!it.vol_pass;
-        it.cond.LR = rankOk;
-        it.match = !!(it.cond.L1 && it.cond.L2 && it.cond.L3);
-        var e = compact(it, p.row);
-        if (it.match) {
-          results.push([e, p.row]);
-        } else {
-          var hits = (it.cond.L1 ? 1 : 0) + (it.cond.LV ? 1 : 0) + (rankOk ? 1 : 0) + (it.cond.L3 ? 1 : 0);
-          /* 근접: 조건 3개 이상, 또는 24h TOP10 + 10>15>30 정배열(급등 대기) */
-          if (hits >= 3 || (rankOk && it.cond.L3)) near.push([hits, it.chg24 === null ? -1e9 : it.chg24, e]);
-        }
+      /* 2차 — +5.6% 급등 봉이 있는 종목만 340봉으로 300봉 평균 거래량 배수를 확인 */
+      var cands = items.filter(function (p) { return p.item.cond.L1; });
+      return pool(cands, 4, function (p) {
+        if (Date.now() > deadline) return null;
+        return fetchCandles(p.row.contract, "5m", LEADER_CANDLES).then(function (c5) {
+          var full = c5 ? analyzeLeader(c5, p.row, nowTs, 0) : null;
+          if (full) {
+            p.item.vol_ratio = full.vol_ratio; p.item.vol_raw = full.vol_raw;
+            p.item.vol_frac = full.vol_frac; p.item.vol_state = full.vol_state;
+            p.item.vol_pass = full.vol_pass;
+          }
+          return p;
+        });
+      }).then(function () {
+        var results = [], near = [];
+        items.forEach(function (p) {
+          var it = p.item;
+          var rankOk = it.rank24 !== null && it.rank24 <= LEADER_RANK_TOP;
+          it.cond.L2 = !!(it.vol_pass && rankOk);
+          it.cond.LV = !!it.vol_pass;
+          it.cond.LR = rankOk;
+          it.match = !!(it.cond.L1 && it.cond.L2 && it.cond.L3);
+          var e = compact(it, p.row);
+          if (it.match) {
+            results.push([e, p.row]);
+          } else {
+            var hits = (it.cond.L1 ? 1 : 0) + (it.cond.LV ? 1 : 0) + (rankOk ? 1 : 0) + (it.cond.L3 ? 1 : 0);
+            /* 근접: 조건 3개 이상, 또는 24h TOP10 + 10>15>30 정배열(급등 대기) */
+            if (hits >= 3 || (rankOk && it.cond.L3)) near.push([hits, it.chg24 === null ? -1e9 : it.chg24, e]);
+          }
+        });
+        results.sort(function (a, b) { return (b[0].chg24 || 0) - (a[0].chg24 || 0); });
+        near.sort(function (a, b) { return (b[0] - a[0]) || (b[1] - a[1]); });
+        return {
+          ok: true, strategy: "leader_long", interval: "5m", interval_forced: true, min_vol: minVol,
+          env_mode: ENV_DEFAULT, env_pct: null,
+          use_strength: useStrength, strength_threshold: threshold, use_ob: useOb,
+          use_vol: useVol, hide_stock: hideStock,
+          scanned_at: Math.floor(nowTs), scan_ms: Date.now() - t0,
+          universe: uni.matched, checked: rows.length, analyzed: items.length,
+          stock_count: uni.stocks, filtered_out: 0, surge_blocked: 0, metrics_done: false,
+          results: results.map(function (x) { return x[0]; }),
+          near: near.slice(0, 6).map(function (x) { return x[2]; }),
+          leader_rules: { surge: LEADER_SURGE_MIN, vol_lookback: LEADER_VOL_LOOKBACK,
+                          vol_mult: LEADER_VOL_MULT, rank_top: LEADER_RANK_TOP,
+                          ma: [LEADER_MA_FAST, LEADER_MA_MID, LEADER_MA_SLOW] }
+        };
       });
-      results.sort(function (a, b) { return (b[0].chg24 || 0) - (a[0].chg24 || 0); });
-      near.sort(function (a, b) { return (b[0] - a[0]) || (b[1] - a[1]); });
-      return {
-        ok: true, strategy: "leader_long", interval: "5m", interval_forced: true, min_vol: minVol,
-        env_mode: ENV_DEFAULT, env_pct: null,
-        use_strength: useStrength, strength_threshold: threshold, use_ob: useOb,
-        use_vol: useVol, hide_stock: hideStock,
-        scanned_at: Math.floor(nowTs), scan_ms: Date.now() - t0,
-        universe: uni.matched, checked: rows.length, analyzed: items.length,
-        stock_count: uni.stocks, filtered_out: 0, surge_blocked: 0, metrics_done: false,
-        results: results.map(function (x) { return x[0]; }),
-        near: near.slice(0, 6).map(function (x) { return x[2]; }),
-        leader_rules: { surge: LEADER_SURGE_MIN, vol_lookback: LEADER_VOL_LOOKBACK,
-                        vol_mult: LEADER_VOL_MULT, rank_top: LEADER_RANK_TOP,
-                        ma: [LEADER_MA_FAST, LEADER_MA_MID, LEADER_MA_SLOW] }
-      };
     });
   }
 
