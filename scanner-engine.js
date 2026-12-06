@@ -1708,6 +1708,16 @@
       out.ma10 = rnd(item.ma10); out.gap_ma10 = rnd(item.gap_ma10, 4);
       out.rank24 = item.rank24; out.rank24_pct = item.rank24_pct;
       out.plan = null;
+    } else if (item.strategy === "leader_long") {
+      out.strategy = "leader_long";
+      out.chg24 = rnd(item.chg24, 3);
+      out.chg5m = rnd(item.chg5m, 3);
+      out.chg5m_now = rnd(item.chg5m_now, 3); out.chg5m_prev = rnd(item.chg5m_prev, 3);
+      out.surge_bar = item.surge_bar; out.surge_chg = rnd(item.surge_chg, 3);
+      out.rank24 = item.rank24; out.rank24_pct = item.rank24_pct;
+      out.ma10 = rnd(item.ma10); out.ma15 = rnd(item.ma15); out.ma30 = rnd(item.ma30);
+      out.align = !!item.align; out.vol_pass = !!item.vol_pass;
+      out.plan = null;
     } else if (item.strategy === "supply_surge") {
       out.strategy = "supply_surge";
       out.strength = (item.strength !== null && item.strength !== undefined) ? rnd(item.strength, 6) : null;
