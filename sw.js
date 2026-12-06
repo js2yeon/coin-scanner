@@ -1,8 +1,8 @@
 /* 코인선물 조건검색기 service worker — /coin-scanner/ 전용
    바다 비서실(office.html) 서비스워커와는 scope가 완전히 분리되어 있어요.
-   (scope: /coin-scanner/ · 캐시: coin-scanner-v14)
+   (scope: /coin-scanner/ · 캐시: coin-scanner-v15)
    앱 셸만 캐시하고, 새 내용은 항상 네트워크에서 먼저 받습니다. */
-var CACHE = 'coin-scanner-v14';
+var CACHE = 'coin-scanner-v15';
 var SHELL = [
   './', './index.html', './scanner-engine.js', './manifest.json',
   './icon-192.png', './icon-512.png', './apple-icon.png'

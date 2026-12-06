@@ -388,25 +388,24 @@
   .calc-row{
     display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border-radius:14px;cursor:pointer;
     font:inherit;text-align:left;color:var(--ink);-webkit-tap-highlight-color:transparent;
-    background:linear-gradient(180deg,rgba(245,196,106,.13),rgba(245,196,106,.05));
-    border:1px solid rgba(245,196,106,.32);
+    background:rgba(255,255,255,.045);border:1px solid var(--line-2);
     transition:transform .16s ease,border-color .16s ease,background .16s ease;
   }
-  .calc-row:hover{border-color:rgba(245,196,106,.5);background:linear-gradient(180deg,rgba(245,196,106,.18),rgba(245,196,106,.07))}
+  .calc-row:hover{border-color:rgba(255,255,255,.26);background:rgba(255,255,255,.07)}
   .calc-row:active{transform:scale(.985)}
   .calc-row .ico{
-    flex:0 0 auto;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:16px;line-height:1;
-    background:rgba(245,196,106,.16);border:1px solid rgba(245,196,106,.34);
+    flex:0 0 auto;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:15px;line-height:1;
+    background:rgba(255,255,255,.06);border:1px solid var(--line-2);color:var(--muted);
   }
   .calc-row .txt{min-width:0;flex:1 1 auto;display:flex;flex-direction:column;gap:1px}
-  .calc-row .txt b{font-size:13px;font-weight:700;letter-spacing:-.02em;color:#ffe9bd}
+  .calc-row .txt b{font-size:13px;font-weight:700;letter-spacing:-.02em;color:var(--ink)}
   .calc-row .txt em{font-style:normal;font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .calc-row .go{flex:0 0 auto;color:rgba(245,196,106,.75);font-size:17px;line-height:1;padding-right:2px}
+  .calc-row .go{flex:0 0 auto;color:var(--dim);font-size:16px;line-height:1;padding-right:2px}
   body.calc-open{overflow:hidden}
 
   .calc-backdrop{
-    position:fixed;inset:0;z-index:60;background:rgba(3,6,12,.58);
-    backdrop-filter:blur(8px) saturate(130%);-webkit-backdrop-filter:blur(8px) saturate(130%);
+    position:fixed;inset:0;z-index:60;background:rgba(4,7,12,.62);
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
     opacity:0;pointer-events:none;transition:opacity .24s ease;
   }
   .calc-backdrop.show{opacity:1;pointer-events:auto}
@@ -415,36 +414,34 @@
     position:fixed;left:0;right:0;bottom:0;z-index:70;
     max-height:94dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
     padding-bottom:calc(14px + env(safe-area-inset-bottom));
-    border-radius:26px 26px 0 0;border-top:1px solid var(--line-2);
-    background:linear-gradient(180deg,rgba(18,24,40,.97),rgba(8,12,22,.99));
-    box-shadow:0 -26px 70px -30px rgba(0,0,0,.92);
+    border-radius:22px 22px 0 0;border-top:1px solid var(--line-2);
+    background:#121722;
+    box-shadow:0 -24px 60px -34px rgba(0,0,0,.9);
     transform:translateY(103%);opacity:.6;pointer-events:none;
     transition:transform .34s cubic-bezier(.22,.85,.26,1),opacity .22s ease;
   }
   .calc-sheet.show{transform:none;opacity:1;pointer-events:auto}
-  .calc-grip{width:38px;height:4px;border-radius:4px;background:rgba(255,255,255,.22);margin:9px auto 2px}
-  .calc-head{display:flex;align-items:flex-start;gap:12px;padding:9px 16px 10px}
-  .calc-kicker{margin:0 0 3px;font-size:10.5px;font-weight:700;letter-spacing:.01em;color:var(--gold)}
+  .calc-grip{width:36px;height:4px;border-radius:4px;background:rgba(255,255,255,.2);margin:9px auto 2px}
+  .calc-head{display:flex;align-items:flex-start;gap:12px;padding:9px 16px 8px}
+  .calc-kicker{margin:0 0 3px;font-size:10.5px;font-weight:600;letter-spacing:.01em;color:var(--muted);font-variant-numeric:tabular-nums}
   .calc-head h2{margin:0;font-size:18px;font-weight:700;letter-spacing:-.03em;line-height:1.25}
   .calc-sub{margin:4px 0 0;font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums}
   .calc-x{
-    flex:0 0 auto;width:32px;height:32px;margin-left:auto;border-radius:11px;display:grid;place-items:center;cursor:pointer;
-    background:rgba(255,255,255,.07);border:1px solid var(--line);color:var(--muted);font:inherit;font-size:14px;font-weight:600;
+    flex:0 0 auto;width:32px;height:32px;margin-left:auto;border-radius:10px;display:grid;place-items:center;cursor:pointer;
+    background:rgba(255,255,255,.05);border:1px solid var(--line-2);color:var(--muted);font:inherit;font-size:13px;font-weight:600;
   }
-  .calc-x:active{background:rgba(255,255,255,.13)}
+  .calc-x:active{background:rgba(255,255,255,.1)}
 
   .calc-tabs{
-    display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 16px 12px;padding:4px;border-radius:14px;
-    background:rgba(255,255,255,.045);border:1px solid var(--line);
+    display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0 16px 11px;padding:4px;border-radius:12px;
+    background:rgba(255,255,255,.04);border:1px solid var(--line);
   }
   .calc-tabs button{
-    height:34px;border:0;border-radius:11px;background:transparent;color:var(--muted);
-    font:inherit;font-size:12px;font-weight:600;letter-spacing:-.02em;cursor:pointer;transition:background .16s,color .16s;
+    height:34px;border:0;border-radius:9px;background:transparent;color:var(--muted);
+    font:inherit;font-size:12px;font-weight:600;letter-spacing:-.02em;cursor:pointer;transition:background .16s,color .16s,transform .14s;
   }
-  .calc-tabs button.on{
-    color:#ffe9bd;background:linear-gradient(180deg,rgba(245,196,106,.30),rgba(245,196,106,.13));
-    box-shadow:inset 0 0 0 1px rgba(245,196,106,.36);
-  }
+  .calc-tabs button:active{transform:scale(.985)}
+  .calc-tabs button.on{color:#111722;background:#e9edf4}
 
   .calc-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:0 16px;margin-bottom:9px}
   .calc-inputs.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -452,10 +449,11 @@
   .cf{display:flex;flex-direction:column;gap:5px;min-width:0}
   .cf>span{font-size:10.5px;font-weight:600;color:var(--dim);letter-spacing:-.01em}
   .cf-box{
-    display:flex;align-items:center;gap:5px;height:44px;padding:0 11px;border-radius:14px;min-width:0;
-    background:rgba(255,255,255,.05);border:1px solid var(--line-2);transition:border-color .16s,box-shadow .16s,background .16s;
+    display:flex;align-items:center;gap:5px;height:44px;padding:0 11px;border-radius:12px;min-width:0;
+    background:rgba(255,255,255,.045);border:1px solid var(--line-2);
+    transition:border-color .16s,background .16s;
   }
-  .cf-box:focus-within{border-color:rgba(245,196,106,.55);background:rgba(255,255,255,.08);box-shadow:0 0 0 3px rgba(245,196,106,.12)}
+  .cf-box:focus-within{border-color:rgba(255,255,255,.38);background:rgba(255,255,255,.07)}
   .cf-box input{
     flex:1 1 auto;min-width:0;width:100%;padding:0;border:0;background:transparent;outline:none;
     color:var(--ink);font:inherit;font-size:15px;font-weight:700;letter-spacing:-.02em;text-align:right;
@@ -463,35 +461,45 @@
   }
   .cf-box input::placeholder{color:var(--dim);font-weight:600}
   .cf-box em{flex:0 0 auto;font-style:normal;font-size:10.5px;color:var(--dim);font-weight:600}
-  .calc-echo{margin:-2px 16px 10px;font-size:10.5px;color:var(--mint);font-variant-numeric:tabular-nums;line-height:1.5}
+  .calc-echo{margin:-2px 16px 10px;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.5}
+
+  .calc-chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px;margin-top:8px}
+  .calc-chip{
+    height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line-2);background:transparent;
+    color:var(--muted);font:inherit;font-size:11px;font-weight:600;letter-spacing:-.015em;cursor:pointer;
+    transition:background .16s,color .16s,border-color .16s,transform .14s;-webkit-tap-highlight-color:transparent;
+  }
+  .calc-chip:active{transform:scale(.97)}
+  .calc-chip.on{background:#e9edf4;border-color:#e9edf4;color:#111722}
 
   .calc-warn{
-    display:none;margin:2px 16px 10px;padding:9px 11px;border-radius:12px;font-size:11px;font-weight:600;line-height:1.5;
-    color:#ffc6ce;background:rgba(255,107,129,.13);border:1px solid rgba(255,107,129,.40);
+    display:none;margin:2px 16px 10px;padding:9px 11px;border-radius:11px;font-size:11px;font-weight:600;line-height:1.5;
+    color:#ffc6ce;background:rgba(255,107,129,.12);border:1px solid rgba(255,107,129,.36);
   }
   .calc-warn.show{display:block}
   .calc-warn b{color:#ff9fae}
 
   .calc-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 16px}
-  .res{padding:11px 12px;border-radius:15px;background:var(--glass);border:1px solid var(--line);min-width:0}
+  .res{padding:11px 12px;border-radius:13px;background:rgba(255,255,255,.04);border:1px solid var(--line);min-width:0}
   .res .k{display:block;font-size:10.5px;font-weight:600;color:var(--dim);letter-spacing:-.01em}
   .res .v{display:block;margin-top:4px;font-size:19px;font-weight:800;letter-spacing:-.03em;line-height:1.15;
     font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .res .s{display:block;margin-top:3px;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .res.lev .v{color:var(--gold)}
-  .res.stop .v{color:var(--mint)}
+  .res.lev{border-left:2px solid #93aedf}
+  .res.lev .v{color:#b9cdf2}
+  .res.stop .v{color:#e7ecf6}
   .res.stop.bad .v{color:#ff9fae}
-  .res.stop.bad{border-color:rgba(255,107,129,.34);background:rgba(255,107,129,.07)}
-  .res.tgt .v{color:var(--blue)}
+  .res.stop.bad{border-color:rgba(255,107,129,.3)}
+  .res.tgt .v{color:#e7ecf6}
 
   .calc-rr{
-    display:flex;flex-wrap:wrap;gap:5px 14px;margin:9px 16px 0;padding:9px 12px;border-radius:12px;
-    background:rgba(255,255,255,.035);border:1px solid var(--line);font-size:11px;color:var(--dim);
+    display:flex;flex-wrap:wrap;gap:5px 14px;margin:9px 16px 0;padding:9px 12px;border-radius:11px;
+    background:rgba(255,255,255,.03);border:1px solid var(--line);font-size:11px;color:var(--dim);
   }
   .calc-rr b{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
 
-  .calc-road{margin:14px 16px 0;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.028);overflow:hidden}
+  .calc-road{margin:14px 16px 0;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.025);overflow:hidden}
   .calc-road-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border-bottom:1px solid var(--line)}
   .calc-road-head b{font-size:12px;letter-spacing:-.02em}
   .calc-road-head span{font-size:10.5px;color:var(--dim);text-align:right;font-variant-numeric:tabular-nums}
@@ -500,7 +508,7 @@
   .road col.c-day{width:38px}
   .road col.c-date{width:48px}
   .road th{
-    position:sticky;top:0;z-index:1;background:#0e1626;padding:7px 5px;font-size:10px;font-weight:600;color:var(--dim);
+    position:sticky;top:0;z-index:1;background:#151b27;padding:7px 5px;font-size:10px;font-weight:600;color:var(--dim);
     text-align:right;white-space:nowrap;
   }
   .road th:nth-child(1),.road th:nth-child(2){text-align:left}
@@ -510,10 +518,10 @@
   }
   .road td:nth-child(1),.road td:nth-child(2){text-align:left}
   .road td:nth-child(1){color:var(--dim);font-weight:700}
-  .road tr.now td{background:rgba(127,227,208,.075);color:#d9f7ef}
-  .road tr.now td:nth-child(1){color:var(--mint)}
-  .road tr.today td{background:rgba(245,196,106,.11);color:#ffe9bd}
-  .road tr.today td:nth-child(1){color:var(--gold)}
+  .road tr.now td{background:rgba(255,255,255,.045);color:#e7ecf6}
+  .road tr.now td:nth-child(1){color:#c9d2e2}
+  .road tr.today td{background:rgba(255,255,255,.075);color:#f2f5fa}
+  .road tr.today td:nth-child(1){color:#f2f5fa}
   @media (max-width:420px){
     .road col.c-day{width:32px}
     .road col.c-date{width:42px}
@@ -522,64 +530,70 @@
   }
 
   .calc-fee{
-    display:flex;align-items:center;gap:10px;margin:9px 16px 0;padding:9px 11px;border-radius:13px;
-    background:rgba(255,255,255,.035);border:1px solid var(--line);
+    display:flex;align-items:center;gap:10px;margin:9px 16px 0;padding:9px 11px;border-radius:12px;
+    background:rgba(255,255,255,.03);border:1px solid var(--line);
   }
   .calc-fee .copy{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
   .calc-fee .copy b{font-size:11.5px;font-weight:700;color:var(--ink)}
   .calc-fee .copy span{font-size:10px;color:var(--dim)}
   .calc-fee .amt{display:flex;align-items:center;gap:4px;flex:0 0 auto;font-size:10px;color:var(--dim);font-weight:600}
   .calc-fee input{
-    width:48px;height:30px;padding:0 6px;border-radius:9px;border:1px solid var(--line-2);
+    width:48px;height:30px;padding:0 6px;border-radius:8px;border:1px solid var(--line-2);
     background:rgba(255,255,255,.05);color:var(--ink);font:inherit;font-size:11.5px;font-weight:700;
     text-align:right;outline:none;font-variant-numeric:tabular-nums;
   }
-  .calc-fee input:focus{border-color:rgba(245,196,106,.55);background:rgba(255,255,255,.08)}
+  .calc-fee input:focus{border-color:rgba(255,255,255,.38);background:rgba(255,255,255,.07)}
   .calc-sw{
     flex:0 0 auto;position:relative;width:44px;height:26px;padding:0;border-radius:999px;cursor:pointer;
     border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.07);
-    transition:background .3s,border-color .3s,box-shadow .3s;-webkit-tap-highlight-color:transparent;
+    transition:background .26s,border-color .26s;-webkit-tap-highlight-color:transparent;
   }
   .calc-sw i{
-    position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#eef2fa;
-    transition:transform .36s cubic-bezier(.22,.9,.24,1);
+    position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#cfd6e2;
+    transition:transform .32s cubic-bezier(.22,.9,.24,1),background .24s;
   }
-  .calc-sw.on{background:linear-gradient(180deg,#ffe1a0,#eec36a);border-color:rgba(255,255,255,.3);box-shadow:0 0 14px -6px rgba(245,196,106,.8)}
-  .calc-sw.on i{transform:translateX(18px);background:#fffdf7}
+  .calc-sw.on{background:#e9edf4;border-color:#e9edf4}
+  .calc-sw.on i{transform:translateX(18px);background:#121722}
 
-  .calc-setlabel{margin:13px 16px 6px;font-size:10.5px;font-weight:700;color:var(--gold);letter-spacing:-.01em}
-  .calc-set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0 16px}
+  .calc-setlabel{margin:15px 16px 7px;font-size:10.5px;font-weight:700;color:var(--muted);letter-spacing:-.01em;
+    display:flex;align-items:baseline;gap:8px}
+  .calc-setlabel span{margin-left:auto;font-weight:600;font-size:9.5px;color:var(--dim)}
+  .calc-set{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:0 16px}
+  .cs{min-width:0}
   .calc-set .cf>span{font-size:10px}
-  .calc-set .cf-box{height:40px;border-radius:11px;padding:0 9px}
+  .calc-set .cf-box{height:38px;border-radius:10px;padding:0 9px}
   .calc-set .cf-box input{font-size:13px}
   .calc-set .cf-box.calc-date input{font-size:11.5px;text-align:left;font-family:inherit}
   .calc-set .cf-box.calc-date input::-webkit-calendar-picker-indicator{opacity:.4;filter:invert(1)}
-  .save.off{background:rgba(255,255,255,.04);border-color:var(--line)}
-  .save.off b{color:var(--dim)}
-  .save.off span{color:var(--dim)}
+  .calc-set .calc-chips{padding:0;margin-top:7px}
 
   .calc-saves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:9px 16px 0}
-  .save{display:flex;align-items:baseline;gap:6px;padding:9px 10px;border-radius:12px;min-width:0;
-    background:rgba(127,227,208,.07);border:1px solid rgba(127,227,208,.22)}
-  .save b{font-size:11px;color:#c9f4ec;font-weight:700;white-space:nowrap}
-  .save span{margin-left:auto;font-size:10.5px;color:var(--mint);font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .save{display:flex;align-items:baseline;gap:6px;padding:9px 10px;border-radius:10px;min-width:0;
+    background:rgba(255,255,255,.03);border:1px solid var(--line)}
+  .save b{font-size:11px;color:var(--muted);font-weight:700;white-space:nowrap}
+  .save span{margin-left:auto;font-size:10.5px;color:var(--ink);font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .save.off{background:transparent;border-color:var(--line)}
+  .save.off b{color:var(--dim)}
+  .save.off span{color:var(--dim)}
 
   .calc-note{margin:11px 16px 0;font-size:10.5px;line-height:1.65;color:var(--dim)}
   .calc-note b{color:var(--muted);font-weight:600}
 
+  @media (min-width:560px){
+    .calc-set{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+  }
   @media (min-width:1000px){
     .calc-sheet{
-      left:50%;right:auto;bottom:auto;top:50%;width:min(780px,calc(100vw - 64px));max-height:88vh;
-      border-radius:24px;border:1px solid var(--line-2);padding-bottom:8px;
+      left:50%;right:auto;bottom:auto;top:50%;width:min(820px,calc(100vw - 64px));max-height:88vh;
+      border-radius:20px;border:1px solid var(--line-2);padding-bottom:8px;
       transform:translate(-50%,-46%);opacity:0;
-      box-shadow:0 40px 120px -40px rgba(0,0,0,.95);
+      box-shadow:0 40px 100px -46px rgba(0,0,0,.9);
     }
     .calc-sheet.show{transform:translate(-50%,-50%);opacity:1}
     .calc-grip{display:none}
     .calc-head{padding-top:16px}
     .calc-results{grid-template-columns:repeat(4,minmax(0,1fr))}
     .calc-saves{grid-template-columns:repeat(4,minmax(0,1fr))}
-    .calc-set{grid-template-columns:repeat(4,minmax(0,1fr))}
     .road-wrap{max-height:330px}
     .calc-inputs{margin-bottom:10px}
   }
@@ -636,9 +650,9 @@
           <div class="symbol-msg" id="symbolMsg" hidden></div>
         </div>
         <div class="ctrl-block calc-block">
-          <div class="ctrl-label"><span>계산기</span><span class="hint">오늘 배율 · 25일 로드맵</span></div>
+          <div class="ctrl-label"><span>계산기</span><span class="hint">배율 · 복리 로드맵</span></div>
           <button class="calc-row" id="calcOpen" type="button" aria-haspopup="dialog" aria-controls="calcSheet">
-            <span class="ico" aria-hidden="true">🧮</span>
+            <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17.5l5.6-6.2 4 3.6L21 5.4"/><path d="M16.8 5.4H21v4.2"/></svg></span>
             <span class="txt"><b>배율·복리</b><em>시드·손절폭 넣으면 배율과 25일 로드맵까지</em></span>
             <span class="go" aria-hidden="true">›</span>
           </button>
@@ -3159,7 +3173,7 @@
   <div class="calc-head">
     <div style="min-width:0">
       <p class="calc-kicker" id="cKicker">500,000원 → 하루 +30% · 12/07~12/31</p>
-      <h2 id="calcTitle">🧮 배율·복리 계산기</h2>
+      <h2 id="calcTitle">배율·복리 계산기</h2>
       <p class="calc-sub" id="calcToday">—</p>
     </div>
     <button class="calc-x" id="calcClose" type="button" aria-label="계산기 닫기">✕</button>
@@ -3192,6 +3206,7 @@
     <div class="amt"><input id="cFee" type="text" inputmode="decimal" autocomplete="off" value="0.1" aria-label="왕복 수수료 (%)"><span>%</span></div>
     <button class="calc-sw" id="cFeeSw" type="button" role="switch" aria-checked="false" aria-label="수수료 반영"><i></i></button>
   </div>
+  <div class="calc-chips" data-for="fee"></div>
 
   <div class="calc-warn" id="cWarn" role="status"></div>
 
@@ -3224,12 +3239,24 @@
     <span>1회 손실 <b id="rLoss">—</b></span>
   </div>
 
-  <p class="calc-setlabel">복리 로드맵 설정</p>
+  <p class="calc-setlabel">복리 로드맵 설정 <span>칩으로 고르거나 직접 입력</span></p>
   <div class="calc-set">
-    <label class="cf"><span>시작 시드</span><div class="cf-box"><input id="cBase" type="text" inputmode="numeric" autocomplete="off" value="500,000" aria-label="시작 시드 (원)"><em>원</em></div></label>
-    <label class="cf"><span>일일 목표</span><div class="cf-box"><input id="cRate" type="text" inputmode="decimal" autocomplete="off" value="30" aria-label="일일 목표 (%)"><em>%</em></div></label>
-    <label class="cf"><span>기간</span><div class="cf-box"><input id="cDays" type="text" inputmode="numeric" autocomplete="off" value="25" aria-label="기간 (일)"><em>일</em></div></label>
-    <label class="cf"><span>시작일</span><div class="cf-box calc-date"><input id="cStart" type="date" aria-label="시작일" value="2026-12-07"><em></em></div></label>
+    <div class="cs">
+      <label class="cf"><span>시작 시드</span><div class="cf-box"><input id="cBase" type="text" inputmode="numeric" autocomplete="off" value="500,000" aria-label="시작 시드 (원)"><em>원</em></div></label>
+      <div class="calc-chips" data-for="seed"></div>
+    </div>
+    <div class="cs">
+      <label class="cf"><span>일일 목표</span><div class="cf-box"><input id="cRate" type="text" inputmode="decimal" autocomplete="off" value="30" aria-label="일일 목표 (%)"><em>%</em></div></label>
+      <div class="calc-chips" data-for="rate"></div>
+    </div>
+    <div class="cs">
+      <label class="cf"><span>기간</span><div class="cf-box"><input id="cDays" type="text" inputmode="numeric" autocomplete="off" value="25" aria-label="기간 (일)"><em>일</em></div></label>
+      <div class="calc-chips" data-for="days"></div>
+    </div>
+    <div class="cs">
+      <label class="cf"><span>시작일</span><div class="cf-box calc-date"><input id="cStart" type="date" aria-label="시작일" value="2026-12-07"><em></em></div></label>
+      <div class="calc-chips" data-for="start"></div>
+    </div>
   </div>
 
   <div class="calc-road">
@@ -3298,6 +3325,8 @@
   }
   function addDays(d, n) { var x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
   function dot(d) { return ("0" + (d.getMonth() + 1)).slice(-2) + "/" + ("0" + d.getDate()).slice(-2); }
+  function isoOf(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function today0() { var d = new Date(); d.setHours(0, 0, 0, 0); return d; }
 
   /* ---------------- 입력값 (localStorage 저장) ---------------- */
   function mirrorRate(src) {
@@ -3328,6 +3357,7 @@
     function write() {
       store(f[1], el.value);
       if (f[4]) f[4](el);
+      syncAllChips();
       render();
     }
     el.addEventListener("input", write);
@@ -3337,10 +3367,79 @@
         var v = parseFloat(String(el.value).replace(/,/g, ""));
         if (isFinite(v)) el.value = v.toLocaleString("en-US", { maximumFractionDigits: 8 });
         store(f[1], el.value);
+        syncAllChips();
         render();
       });
     }
   });
+
+  /* ---------------- 선택 칩 (시드·목표·기간·시작일·수수료) ---------------- */
+  function seedLabel(v) {
+    if (v >= 1e8) return trim((v / 1e8).toFixed(1)) + "억";
+    if (v >= 1e4) return trim((v / 1e4).toFixed(0)) + "만";
+    return won(v);
+  }
+  var GROUPS = [
+    { name: "seed", el: $("cBase"), key: "base", group: true, presets: [100000, 200000, 500000, 1000000], label: seedLabel },
+    { name: "rate", el: $("cRate"), key: "rate", presets: [10, 20, 30, 50], label: function (v) { return v + "%"; }, mirror: true },
+    { name: "days", el: $("cDays"), key: "days", presets: [7, 14, 25, 30], label: function (v) { return v + "일"; } },
+    { name: "start", el: $("cStart"), key: "start", dates: [{ label: "오늘", off: 0 }, { label: "내일", off: 1 }] },
+    { name: "fee", el: $("cFee"), key: "fee", presets: [0, 0.04, 0.1], label: function (v) { return trim(v.toFixed(2)) + "%"; } }
+  ];
+
+  GROUPS.forEach(function (g) {
+    g.box = sheet.querySelector('.calc-chips[data-for="' + g.name + '"]');
+    if (!g.box || !g.el) return;
+    var html = "";
+    if (g.dates) {
+      g.dates.forEach(function (d, i) {
+        html += '<button type="button" class="calc-chip" data-i="' + i + '" aria-pressed="false">' + d.label + "</button>";
+      });
+    } else {
+      g.presets.forEach(function (v, i) {
+        html += '<button type="button" class="calc-chip" data-i="' + i + '" aria-pressed="false">' + g.label(v) + "</button>";
+      });
+    }
+    html += '<button type="button" class="calc-chip" data-direct="1" aria-pressed="false">직접</button>';
+    g.box.innerHTML = html;
+
+    g.box.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("button") : null;
+      if (!b) return;
+      if (b.hasAttribute("data-direct")) {
+        g.el.focus();
+        if (g.el.select) { try { g.el.select(); } catch (err) { } }
+        return;
+      }
+      var i = Number(b.getAttribute("data-i"));
+      var v = g.dates ? isoOf(addDays(today0(), g.dates[i].off)) : g.presets[i];
+      g.el.value = (g.group && !g.dates) ? Number(v).toLocaleString("en-US") : String(v);
+      store(g.key, String(v));
+      if (g.mirror) mirrorRate(g.el);
+      syncAllChips();
+      render();
+    });
+  });
+
+  function syncChips(g) {
+    if (!g.box) return;
+    var cur = String(g.el.value);
+    var n = parseFloat(cur.replace(/,/g, ""));
+    var hit = -1;
+    if (g.dates) {
+      g.dates.forEach(function (d, i) { if (isoOf(addDays(today0(), d.off)) === cur) hit = i; });
+    } else {
+      g.presets.forEach(function (v, i) { if (isFinite(n) && Math.abs(n - v) < 1e-9) hit = i; });
+    }
+    var btns = g.box.querySelectorAll("button");
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      var on = b.hasAttribute("data-direct") ? (hit < 0) : (Number(b.getAttribute("data-i")) === hit);
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+  function syncAllChips() { GROUPS.forEach(syncChips); }
 
   /* ---------------- 입력 모드 ---------------- */
   var mode = load("mode", "pct");
@@ -3583,6 +3682,7 @@
       sheet.classList.add("show");
     });
     render();
+    syncAllChips();
     var nowRow = $("roadBody").querySelector("tr.today");
     var wrap = sheet.querySelector(".road-wrap");
     if (nowRow && wrap) wrap.scrollTop = Math.max(0, nowRow.offsetTop - 96);
@@ -3604,6 +3704,7 @@
 
   setFee(feeOn, true);
   setMode(mode);
+  syncAllChips();
 })();
 </script>
 </body>
